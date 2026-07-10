@@ -92,6 +92,73 @@ export function formatBookingDate(iso: string, locale: Locale): string {
   }
 }
 
+/** Format a full ISO *instant* (carries time + offset, e.g.
+ * "2026-07-05T16:00:00+00:00") as a date in Asia/Riyadh. Unlike
+ * formatBookingDate — which expects a date-only string and appends T00:00:00 —
+ * this parses the timestamp directly. Returns '' for null/invalid input. */
+export function formatInstantDate(
+  iso: string | null | undefined,
+  locale: Locale,
+): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const opts: Intl.DateTimeFormatOptions = {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'Asia/Riyadh',
+  };
+  try {
+    return new Intl.DateTimeFormat(
+      locale === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-US',
+      opts,
+    ).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-US', opts).format(date);
+  }
+}
+
+/** A compact day + short month like "1 Jul". Defensive against Hermes' Arabic
+ * Intl throwing (falls back to en-US). */
+export function formatDayMonth(iso: string, locale: Locale): string {
+  const date = new Date(`${iso}T00:00:00`);
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+  try {
+    return new Intl.DateTimeFormat(
+      locale === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-US',
+      opts,
+    ).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-US', opts).format(date);
+  }
+}
+
+/** A month + year like "يوليو 2026" / "July 2026". Forces the Gregorian
+ * calendar for Arabic (ar-SA defaults to Hijri, which would mismatch the
+ * Gregorian day grid). Defensive against Hermes' Arabic Intl throwing. */
+export function formatMonthYear(iso: string, locale: Locale): string {
+  const date = new Date(`${iso}T00:00:00`);
+  const opts: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' };
+  try {
+    return new Intl.DateTimeFormat(
+      locale === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-US',
+      opts,
+    ).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-US', opts).format(date);
+  }
+}
+
+// Western → Arabic-Indic digits (٠١٢…) for display in Arabic. Hermes-safe (no
+// Intl) and cheap enough to call per calendar cell. English passes through.
+const AR_INDIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+export function toLocaleDigits(value: number | string, locale: Locale): string {
+  const s = String(value);
+  if (locale !== 'ar') return s;
+  return s.replace(/[0-9]/g, (d) => AR_INDIC_DIGITS[Number(d)]);
+}
+
 /** "{date} · {time}" for a booking endpoint, dropping the time if absent. */
 export function formatDateTime(
   iso: string,
@@ -108,14 +175,21 @@ export function formatDateRange(checkIn: string, checkOut: string, locale: Local
   const end = new Date(checkOut);
   const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
 
-  const dayFmt = new Intl.DateTimeFormat(LOCALE_TAG[locale], { day: 'numeric' });
-  const monthFmt = new Intl.DateTimeFormat(LOCALE_TAG[locale], { month: 'short' });
-  const fullFmt = new Intl.DateTimeFormat(LOCALE_TAG[locale], { day: 'numeric', month: 'short' });
-
-  if (sameMonth) {
-    return `${dayFmt.format(start)} – ${dayFmt.format(end)} ${monthFmt.format(start)}`;
+  // ar-SA defaults to the Hijri calendar — force Gregorian so it matches the
+  // rest of the app (and the day grid). Defensive against Hermes' Arabic Intl.
+  const build = (tag: string): string => {
+    const dayFmt = new Intl.DateTimeFormat(tag, { day: 'numeric' });
+    const monthFmt = new Intl.DateTimeFormat(tag, { month: 'short' });
+    const fullFmt = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short' });
+    return sameMonth
+      ? `${dayFmt.format(start)} – ${dayFmt.format(end)} ${monthFmt.format(start)}`
+      : `${fullFmt.format(start)} – ${fullFmt.format(end)}`;
+  };
+  try {
+    return build(locale === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-US');
+  } catch {
+    return build('en-US');
   }
-  return `${fullFmt.format(start)} – ${fullFmt.format(end)}`;
 }
 
 /**

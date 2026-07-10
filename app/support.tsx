@@ -1,4 +1,4 @@
-import { Stack, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Linking, StyleSheet, View } from "react-native";
 
 import { EmailIcon } from "@/components/icons/email-icon";
@@ -21,16 +21,41 @@ export default function SupportScreen() {
     const phone = home?.settings?.support_phone ?? null;
     const email = home?.settings?.support_email ?? null;
 
+    // Optional booking context (passed from a booking-details page): prefilled
+    // into the support message so the user doesn't retype it.
+    const params = useLocalSearchParams<{
+        bookingRef?: string;
+        role?: string;
+        userPhone?: string;
+    }>();
+    const prefill = params.bookingRef
+        ? [
+              `${t({ ar: "رقم الحجز", en: "Booking ref" })}: ${params.bookingRef}`,
+              `${t({ ar: "الحساب", en: "Account" })}: ${
+                  params.role === "host"
+                      ? t({ ar: "مضيف", en: "Host" })
+                      : t({ ar: "ضيف", en: "Guest" })
+              }`,
+              params.userPhone
+                  ? `${t({ ar: "الجوال", en: "Phone" })}: ${params.userPhone}`
+                  : null,
+          ]
+              .filter(Boolean)
+              .join("\n") + "\n\n"
+        : "";
+
     const openWhatsApp = () => {
         if (!phone) return;
         const digits = phone.replace(/[^0-9]/g, "");
-        Linking.openURL(`https://wa.me/${digits}`).catch(() => {});
+        const q = prefill ? `?text=${encodeURIComponent(prefill)}` : "";
+        Linking.openURL(`https://wa.me/${digits}${q}`).catch(() => {});
         router.back();
     };
 
     const openEmail = () => {
         if (!email) return;
-        Linking.openURL(`mailto:${email}`).catch(() => {});
+        const q = prefill ? `?body=${encodeURIComponent(prefill)}` : "";
+        Linking.openURL(`mailto:${email}${q}`).catch(() => {});
         router.back();
     };
 

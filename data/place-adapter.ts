@@ -1,6 +1,29 @@
-import type { ApiPlace, ApiPlaceDetail } from '@/lib/api';
+import type { ApiPlace, ApiPlaceDetail, WeekDay } from '@/lib/api';
 
 import type { AmenityId, Listing, ListingType } from './types';
+
+const WEEKDAYS: WeekDay[] = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+];
+
+// Effective price per weekday in halalas (same scale as `pricing.nightly`).
+// The API gives SAR ints; fall back to the base price for any missing day.
+function buildPerDay(p: ApiPlace): Record<WeekDay, number> {
+  const base = Math.round(p.price * 100);
+  const src = p.per_day_prices;
+  const out = {} as Record<WeekDay, number>;
+  for (const d of WEEKDAYS) {
+    const v = src?.[d];
+    out[d] = typeof v === 'number' && v > 0 ? Math.round(v * 100) : base;
+  }
+  return out;
+}
 
 const TYPE_KEYWORD_MAP: { match: RegExp; type: ListingType }[] = [
   { match: /chalet|شاليه/i, type: 'chalet' },
@@ -50,13 +73,15 @@ export function adaptApiPlaceToListing(
     type: inferType(p.type.name_en + ' ' + p.type.name_ar),
     // Bilingual fields with cross-language + legacy fallback (matches the
     // backend's pick pattern); useT()/pick() then select the active language.
+    // Every bilingual value coalesces to '' — a null backend column must never
+    // reach the UI, which does `t(field).trim()` on these (null → crash).
     title: {
-      ar: p.title_ar || p.title_en || p.title,
-      en: p.title_en || p.title_ar || p.title,
+      ar: p.title_ar || p.title_en || p.title || '',
+      en: p.title_en || p.title_ar || p.title || '',
     },
     description: {
-      ar: p.description_ar || p.description_en || p.description,
-      en: p.description_en || p.description_ar || p.description,
+      ar: p.description_ar || p.description_en || p.description || '',
+      en: p.description_en || p.description_ar || p.description || '',
     },
     rules:
       p.rules_ar || p.rules_en || p.rules
@@ -65,9 +90,9 @@ export function adaptApiPlaceToListing(
             en: p.rules_en || p.rules_ar || p.rules || '',
           }
         : undefined,
-    city: { ar: p.city.name_ar, en: p.city.name_en },
+    city: { ar: p.city.name_ar || '', en: p.city.name_en || '' },
     region: p.city_area
-      ? { ar: p.city_area.name_ar, en: p.city_area.name_en }
+      ? { ar: p.city_area.name_ar || '', en: p.city_area.name_en || '' }
       : { ar: '', en: '' },
     // Only max_guests is on the API today (0 = not provided → hidden in UI).
     capacity: {
@@ -81,6 +106,7 @@ export function adaptApiPlaceToListing(
     // Pricing in the local Listing shape stores halalas; API gives SAR int.
     pricing: {
       nightly: Math.round(p.price * 100),
+      perDay: buildPerDay(p),
     },
     // Host id is only on the detail payload.
     hostId: d?.host.id,

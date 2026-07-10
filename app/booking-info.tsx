@@ -1,18 +1,23 @@
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { BookingPhaseTimer } from "@/components/booking-phase-timer";
 import { CircularTimer } from "@/components/circular-timer";
+import { LiveDot } from "@/components/live-dot";
+import { FileIcon } from "@/components/icons/file-icon";
 import { LocationPinIcon } from "@/components/icons/location-pin-icon";
 import { ShareIcon } from "@/components/icons/share-icon";
 import { StarIcon } from "@/components/icons/star-icon";
 import { SupportIcon } from "@/components/icons/support-icon";
 import { PressableScale } from "@/components/pressable-scale";
+import { Spinner } from "@/components/spinner";
 import { ThemedText } from "@/components/themed-text";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Colors, Radius, Spacing, fontFamilyFor } from "@/constants/theme";
+import { useAuthState } from "@/data/auth-state";
 import { bookingStatusView } from "@/data/booking-status";
 import { setConfirm } from "@/data/confirm-dialog";
 import { takeReviewResult } from "@/data/review-result";
@@ -20,9 +25,17 @@ import { getSelectedBooking } from "@/data/selected-booking";
 import {
     ApiError,
     deleteReview,
+    getFinanceDocumentPdfUrl,
+    getFinanceDocuments,
     type ApiBookingReview,
+    type ApiFinanceDocument,
     type ReviewApiStatus,
 } from "@/lib/api";
+import {
+    bookingPhase,
+    checkInInstant,
+    checkOutInstant,
+} from "@/lib/booking-time";
 import { useCountdown } from "@/lib/countdown";
 import {
     addDaysIso,
@@ -40,6 +53,14 @@ const TEXT_PRIMARY = "#000000";
 const TEXT_SECONDARY = "#6B7280";
 const DIVIDER = "#EEEEEE";
 
+const ONGOING_BG = "#E7F8EE";
+const ONGOING_FG = "#15803D";
+const ONGOING_DOT = "#22C55E";
+const UPCOMING_BG = "#DBEAFE";
+const UPCOMING_FG = "#1D4ED8";
+const UPCOMING_DOT = "#3B82F6";
+
+
 export default function BookingInfoScreen() {
     const { locale } = useLocale();
     const t = useT();
@@ -49,6 +70,7 @@ export default function BookingInfoScreen() {
     const wd = isRTL ? ("rtl" as const) : ("ltr" as const);
 
     const booking = getSelectedBooking();
+    const { user } = useAuthState();
     // Review state lives locally so submit/delete reflect immediately; the
     // bookings list refetches on focus, so going back stays in sync.
     const [review, setReview] = useState<ApiBookingReview | null>(
@@ -58,8 +80,27 @@ export default function BookingInfoScreen() {
         booking?.can_review ?? false,
     );
     const [deleteError, setDeleteError] = useState<string | null>(null);
+    // Finance documents (tax invoice, plus credit note / refund voucher if the
+    // booking was refunded). Fetched per-booking; empty for holds with no
+    // invoice yet, and safely empty for anything the user doesn't own.
+    const [docs, setDocs] = useState<ApiFinanceDocument[]>([]);
+    const [openingDocId, setOpeningDocId] = useState<string | null>(null);
+    const [docError, setDocError] = useState<string | null>(null);
     const isPending = booking?.status === "pending_payment";
     const expiry = useCountdown(isPending ? booking?.expires_at : null);
+
+    // Live phase (confirmed only): upcoming → counts down to check-in, ongoing →
+    // counts down to check-out. Hook runs unconditionally to keep hook order.
+    const phase = booking ? bookingPhase(booking) : "other";
+    const phaseTargetMs =
+        booking && phase === "upcoming"
+            ? checkInInstant(booking)
+            : booking && phase === "ongoing"
+              ? checkOutInstant(booking)
+              : NaN;
+    const phaseTargetIso = Number.isFinite(phaseTargetMs)
+        ? new Date(phaseTargetMs).toISOString()
+        : null;
 
     // Apply a review submitted in the leave-review modal when it returns here.
     useFocusEffect(
@@ -71,6 +112,21 @@ export default function BookingInfoScreen() {
             }
         }, [booking]),
     );
+
+    // Load this booking's finance documents (skip holds — no invoice yet).
+    useEffect(() => {
+        const id = booking?.id;
+        if (!id || isPending) return;
+        let active = true;
+        getFinanceDocuments(id)
+            .then((list) => {
+                if (active) setDocs(list);
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, [booking?.id, isPending]);
 
     if (!booking) return null;
 
@@ -121,6 +177,51 @@ export default function BookingInfoScreen() {
     const location = [cityName, areaName].filter(Boolean).join(" · ");
     const days = daysBetweenInclusive(booking.start_date, booking.end_date);
     const p = booking.pricing;
+    const refund = booking.refund;
+    const isCompleted = booking.status === "completed";
+
+    // Resolve the (short-lived, never-cached) PDF link, then open it inside an
+    // in-app modal WebView (no browser chrome surfaces the raw link). A 409
+    // means the PDF is still being generated.
+    const openDoc = async (doc: ApiFinanceDocument) => {
+        if (!doc.has_pdf || openingDocId) return;
+        setOpeningDocId(doc.id);
+        setDocError(null);
+        try {
+            const url = await getFinanceDocumentPdfUrl(doc.id);
+            router.push({
+                pathname: "/finance-document",
+                params: { url, type: doc.document_type },
+            });
+        } catch (e) {
+            setDocError(
+                e instanceof ApiError && e.status === 409
+                    ? t({
+                          ar: "الفاتورة قيد الإصدار، حاول لاحقاً.",
+                          en: "The invoice is still being issued — try again shortly.",
+                      })
+                    : t({
+                          ar: "تعذّر فتح المستند.",
+                          en: "Couldn't open the document.",
+                      }),
+            );
+        } finally {
+            setOpeningDocId(null);
+        }
+    };
+
+    const docLabel = (type: string) => {
+        switch (type) {
+            case "invoice":
+                return t({ ar: "الفاتورة", en: "Invoice" });
+            case "credit_note":
+                return t({ ar: "إشعار دائن", en: "Credit note" });
+            case "refund_voucher":
+                return t({ ar: "سند استرداد", en: "Refund voucher" });
+            default:
+                return t({ ar: "الفاتورة", en: "Invoice" });
+        }
+    };
 
     // Checkout date comes straight from the backend's resolved checkout_at (date
     // part) — already shifted to the next day for overnight bookings. We pair it
@@ -131,12 +232,24 @@ export default function BookingInfoScreen() {
         : checkoutNextDay
             ? addDaysIso(booking.end_date, 1)
             : booking.end_date;
-    const checkOutValue =
-        formatDateTime(checkOutDate, booking.check_out_time, locale) +
-        (checkoutNextDay ? ` (${t({ ar: "اليوم التالي", en: "next day" })})` : "");
+    // The resolved checkout date already reflects the next-day shift, so the
+    // date shown here IS the overnight checkout day — no extra "(next day)" note.
+    const checkOutValue = formatDateTime(
+        checkOutDate,
+        booking.check_out_time,
+        locale,
+    );
 
     // Native sheet presented ABOVE this screen — this stays mounted underneath.
-    const onSupport = () => router.push("/support");
+    const onSupport = () =>
+        router.push({
+            pathname: "/support",
+            params: {
+                bookingRef: booking.reference,
+                role: "guest",
+                userPhone: user?.phone ? `0${user.phone}` : "",
+            },
+        });
 
     // Directions: the backend only attaches place.location_url once the booking
     // is confirmed/completed, so the button shows only when the venue is known.
@@ -305,7 +418,8 @@ export default function BookingInfoScreen() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={[
                     styles.scroll,
-                    (payable || directionsUrl) && styles.scrollWithPay,
+                    (payable || (directionsUrl && !isCompleted)) &&
+                        styles.scrollWithPay,
                 ]}
             >
                 {/* User-friendly reference, on top above the image. */}
@@ -380,6 +494,47 @@ export default function BookingInfoScreen() {
                                 {t(status.label)}
                             </ThemedText>
                         </View>
+                        {phase === "ongoing" || phase === "upcoming" ? (
+                            <View
+                                style={[
+                                    styles.phaseChip,
+                                    {
+                                        backgroundColor:
+                                            phase === "ongoing"
+                                                ? ONGOING_BG
+                                                : UPCOMING_BG,
+                                    },
+                                ]}
+                            >
+                                <LiveDot
+                                    color={
+                                        phase === "ongoing"
+                                            ? ONGOING_DOT
+                                            : UPCOMING_DOT
+                                    }
+                                    pulse={phase === "ongoing"}
+                                />
+                                <ThemedText
+                                    style={[
+                                        styles.statusChipText,
+                                        {
+                                            color:
+                                                phase === "ongoing"
+                                                    ? ONGOING_FG
+                                                    : UPCOMING_FG,
+                                            fontFamily: fontFamilyFor(
+                                                "bold",
+                                                locale,
+                                            ),
+                                        },
+                                    ]}
+                                >
+                                    {phase === "ongoing"
+                                        ? t({ ar: "جارٍ الآن", en: "Ongoing" })
+                                        : t({ ar: "قادم", en: "Upcoming" })}
+                                </ThemedText>
+                            </View>
+                        ) : null}
                     </View>
                     <ThemedText
                         style={[
@@ -410,6 +565,14 @@ export default function BookingInfoScreen() {
                             captionFontFamily={fontFamilyFor("medium", locale)}
                         />
                     </View>
+                ) : null}
+
+                {phase === "ongoing" || phase === "upcoming" ? (
+                    <BookingPhaseTimer
+                        phase={phase}
+                        targetIso={phaseTargetIso}
+                        locale={locale}
+                    />
                 ) : null}
 
                 <View style={styles.card}>
@@ -469,6 +632,136 @@ export default function BookingInfoScreen() {
                         </ThemedText>
                     </View>
                 </View>
+
+                {refund && refund.refunded ? (
+                    <View style={styles.refundCard}>
+                        <ThemedText
+                            style={[
+                                styles.refundHeading,
+                                {
+                                    fontFamily: fontFamilyFor("bold", locale),
+                                    textAlign: align,
+                                    writingDirection: wd,
+                                },
+                            ]}
+                        >
+                            {t({ ar: "تم استرداد المبلغ", en: "Refund issued" })}
+                        </ThemedText>
+                        <ThemedText
+                            style={[
+                                styles.refundBody,
+                                {
+                                    fontFamily: fontFamilyFor("regular", locale),
+                                    textAlign: align,
+                                    writingDirection: wd,
+                                },
+                            ]}
+                        >
+                            {t({
+                                ar: `تم استرداد ${formatSar(refund.amount)} إلى بطاقتك.`,
+                                en: `${formatSar(refund.amount)} was refunded to your card.`,
+                            })}
+                        </ThemedText>
+                    </View>
+                ) : null}
+
+                {docs.length > 0 ? (
+                    <View style={styles.docsCard}>
+                        <ThemedText
+                            style={[
+                                styles.docsHeading,
+                                {
+                                    fontFamily: fontFamilyFor("bold", locale),
+                                    textAlign: align,
+                                    writingDirection: wd,
+                                },
+                            ]}
+                        >
+                            {t({ ar: "المستندات المالية", en: "Documents" })}
+                        </ThemedText>
+                        {docs.map((doc) => {
+                            const opening = openingDocId === doc.id;
+                            return (
+                                <PressableScale
+                                    key={doc.id}
+                                    onPress={() => openDoc(doc)}
+                                    disabled={!doc.has_pdf || opening}
+                                    scaleTo={0.98}
+                                    haptic="select"
+                                    style={[
+                                        styles.attachment,
+                                        {
+                                            flexDirection: isRTL
+                                                ? "row-reverse"
+                                                : "row",
+                                        },
+                                        !doc.has_pdf && styles.attachmentDisabled,
+                                    ]}
+                                >
+                                    <View style={styles.attachmentIcon}>
+                                        {opening ? (
+                                            <Spinner
+                                                size={18}
+                                                color={TEXT_PRIMARY}
+                                                trackColor="rgba(0,0,0,0.12)"
+                                            />
+                                        ) : (
+                                            <FileIcon
+                                                size={20}
+                                                stroke={TEXT_PRIMARY}
+                                                strokeWidth={1.9}
+                                            />
+                                        )}
+                                    </View>
+                                    <View style={styles.attachmentText}>
+                                        <ThemedText
+                                            numberOfLines={1}
+                                            style={[
+                                                styles.attachmentTitle,
+                                                {
+                                                    fontFamily: fontFamilyFor("bold", locale),
+                                                    textAlign: align,
+                                                    writingDirection: wd,
+                                                },
+                                            ]}
+                                        >
+                                            {docLabel(doc.document_type)}
+                                        </ThemedText>
+                                        <ThemedText
+                                            numberOfLines={1}
+                                            style={[
+                                                styles.attachmentSub,
+                                                {
+                                                    fontFamily: fontFamilyFor("regular", locale),
+                                                    textAlign: align,
+                                                    writingDirection: wd,
+                                                },
+                                            ]}
+                                        >
+                                            {doc.has_pdf
+                                                ? t({ ar: "PDF · اضغط للعرض", en: "PDF · Tap to view" })
+                                                : t({ ar: "قيد الإصدار", en: "Preparing" })}
+                                        </ThemedText>
+                                    </View>
+                                </PressableScale>
+                            );
+                        })}
+                        {docError ? (
+                            <ThemedText
+                                style={[
+                                    styles.docError,
+                                    {
+                                        fontFamily: fontFamilyFor("medium", locale),
+                                        textAlign: align,
+                                        writingDirection: wd,
+                                    },
+                                ]}
+                            >
+                                {docError}
+                            </ThemedText>
+                        ) : null}
+                    </View>
+                ) : null}
 
                 {showReview ? (
                     <View style={styles.reviewCard}>
@@ -665,7 +958,7 @@ export default function BookingInfoScreen() {
                 </SafeAreaView>
             ) : null}
 
-            {!payable && directionsUrl ? (
+            {!payable && directionsUrl && !isCompleted ? (
                 <SafeAreaView edges={["bottom"]} style={styles.directionsBar}>
                     <PressableScale
                         onPress={openDirections}
@@ -825,6 +1118,14 @@ const styles = StyleSheet.create({
         borderRadius: 999,
     },
     statusChipText: { fontSize: 11, lineHeight: 14 },
+    phaseChip: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: Spacing[3],
+        paddingVertical: 4,
+        borderRadius: 999,
+    },
 
     card: {
         backgroundColor: "#FFFFFF",
@@ -861,6 +1162,60 @@ const styles = StyleSheet.create({
     totalLabel: { fontSize: 16, lineHeight: 21, color: TEXT_PRIMARY },
     totalValue: { fontSize: 16, lineHeight: 21, color: TEXT_PRIMARY },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: DIVIDER },
+
+    refundCard: {
+        backgroundColor: "#E7F8EE",
+        borderRadius: 20,
+        borderCurve: "continuous",
+        borderWidth: 0.5,
+        borderColor: "#BBF7D0",
+        padding: Spacing[4],
+        gap: Spacing[1],
+    },
+    refundHeading: { fontSize: 14, lineHeight: 19, color: "#15803D" },
+    refundBody: { fontSize: 14, lineHeight: 20, color: "#166534" },
+
+    docsCard: {
+        backgroundColor: "#FFFFFF",
+        borderRadius: 20,
+        borderCurve: "continuous",
+        borderWidth: 0.5,
+        borderColor: "#F0F0F0",
+        padding: Spacing[4],
+        gap: Spacing[3],
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.05,
+        shadowRadius: 20,
+        elevation: 3,
+    },
+    docsHeading: { fontSize: 16, lineHeight: 21, color: TEXT_PRIMARY },
+    attachment: {
+        alignItems: "center",
+        gap: Spacing[3],
+        padding: Spacing[3],
+        borderRadius: 14,
+        borderCurve: "continuous",
+        borderWidth: 1,
+        borderColor: "#EDEDED",
+        backgroundColor: "#FAFAFA",
+    },
+    attachmentDisabled: { opacity: 0.6 },
+    attachmentIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 10,
+        borderCurve: "continuous",
+        backgroundColor: "#FFFFFF",
+        borderWidth: 1,
+        borderColor: "#ECECEC",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    attachmentText: { flex: 1, gap: 2 },
+    attachmentTitle: { fontSize: 14, lineHeight: 19, color: TEXT_PRIMARY },
+    attachmentSub: { fontSize: 12, lineHeight: 16, color: TEXT_SECONDARY },
+    docError: { fontSize: 13, lineHeight: 18, color: "#C53030" },
 
     refTop: {
         alignItems: "center",

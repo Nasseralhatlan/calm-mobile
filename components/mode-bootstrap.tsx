@@ -4,45 +4,62 @@ import { useEffect, useRef } from 'react';
 import { HOST_MODE_ENABLED } from '@/constants/features';
 import { useAppMode } from '@/data/app-mode';
 import { useAuthState } from '@/data/auth-state';
+import { setModeBridge } from '@/lib/api';
 
 /**
- * Sends the user to whichever shell they last opened.
- * - Reads the persisted mode from `useAppMode()` (SecureStore-backed).
- * - On the first hydrated frame, replaces the route with `(host)` if mode === 'host'.
- * - Otherwise leaves them on `(tabs)`, which is the default anchor.
+ * Decides which shell the user lands in on launch, and keeps non-hosts out of
+ * the host shell.
  *
- * While host mode is disabled (HOST_MODE_ENABLED) it does the opposite: it
- * actively bounces the user OUT of the host shell and resets any persisted
- * `host` mode, so a preserved navigation state or stale mode can't strand them
- * in host on reload.
+ * - Not signed in, or not a host (`is_host` = owns ≥1 place incl. drafts) →
+ *   guest only; bounced out of the host shell if they somehow reach it.
+ * - Signed-in host → restored to the last shell they opened (10-day TTL via
+ *   `savedMode`), defaulting to host when there's no valid saved mode.
+ * - Any host endpoint returning 403 → demoted to guest and persisted.
  */
 export function ModeBootstrap() {
   const router = useRouter();
   const segments = useSegments();
-  const { mode, isHydrated: modeHydrated, setMode } = useAppMode();
-  const { isHydrated: authHydrated } = useAuthState();
-  const applied = useRef(false);
+  const { savedMode, isHydrated: modeHydrated, setMode } = useAppMode();
+  const { user, isAuthed, isHydrated: authHydrated } = useAuthState();
+  const restored = useRef(false);
 
   const inHostShell = (segments as string[]).includes('(host)');
+  const hostAllowed =
+    HOST_MODE_ENABLED && isAuthed && user?.is_host === true;
+  const hydrated = modeHydrated && authHydrated;
 
-  // Host disabled: never allow the host shell.
+  // A host endpoint can revoke access at runtime (403) — drop to guest + persist.
   useEffect(() => {
-    if (HOST_MODE_ENABLED) return;
-    if (!modeHydrated) return;
-    if (mode === 'host') setMode('guest').catch(() => {});
-    if (inHostShell) router.replace('/(tabs)');
-  }, [inHostShell, mode, modeHydrated, setMode, router]);
+    setModeBridge({
+      onHostForbidden: () => {
+        setMode('guest').catch(() => {});
+        router.replace('/(tabs)');
+      },
+    });
+    return () => setModeBridge(null);
+  }, [setMode, router]);
 
-  // Host enabled: restore the last shell once on launch.
+  // Continuous guard: never let a non-host sit in the host shell (covers
+  // signed-out users, non-hosts, and sign-out while inside host). We navigate
+  // out but DON'T overwrite the saved preference, so a host's last mode survives
+  // a sign-out and is restored on the next sign-in.
   useEffect(() => {
-    if (!HOST_MODE_ENABLED) return;
-    if (applied.current) return;
-    if (!modeHydrated || !authHydrated) return;
-    applied.current = true;
-    if (mode === 'host') {
-      router.replace('/(host)');
-    }
-  }, [mode, modeHydrated, authHydrated, router]);
+    if (!hydrated) return;
+    if (!hostAllowed && inHostShell) router.replace('/(tabs)');
+  }, [hydrated, hostAllowed, inHostShell, router]);
+
+  // Once on launch: send a host to their last shell (default host).
+  useEffect(() => {
+    if (!hydrated || restored.current) return;
+    if (!hostAllowed) return;
+    restored.current = true;
+    const target = savedMode ?? 'host';
+    setMode(target).catch(() => {});
+    if (target === 'host' && !inHostShell) router.replace('/(host)');
+    if (target === 'guest' && inHostShell) router.replace('/(tabs)');
+    // inHostShell intentionally read once at restore time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, hostAllowed, savedMode, setMode, router]);
 
   return null;
 }

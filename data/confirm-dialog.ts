@@ -8,6 +8,11 @@ export interface ConfirmConfig {
   cancelLabel: string;
   destructive?: boolean;
   onConfirm: () => void;
+  // Optional second action rendered below the primary (e.g. "Discard"). When
+  // set, the sheet shows two action buttons; dismissing still cancels.
+  secondaryLabel?: string;
+  secondaryDestructive?: boolean;
+  onSecondary?: () => void;
 }
 
 let current: ConfirmConfig | null = null;

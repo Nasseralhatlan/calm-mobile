@@ -274,7 +274,34 @@ export default function RootLayout() {
                                                             }}
                                                         />
                                                         <Stack.Screen
+                                                            name="edit-iban"
+                                                            options={{
+                                                                presentation:
+                                                                    "modal",
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="finance-document"
+                                                            options={{
+                                                                presentation:
+                                                                    "modal",
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
                                                             name="confirm"
+                                                            options={{
+                                                                presentation:
+                                                                    "formSheet",
+                                                                sheetAllowedDetents:
+                                                                    "fitToContents",
+                                                                sheetGrabberVisible: true,
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="wizard-steps"
                                                             options={{
                                                                 presentation:
                                                                     "formSheet",
@@ -309,6 +336,105 @@ export default function RootLayout() {
                                                                 presentation:
                                                                     "modal",
                                                                 headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-booking-info"
+                                                            options={{
+                                                                headerShown: false,
+                                                                presentation:
+                                                                    "modal",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-finance-operation"
+                                                            options={{
+                                                                headerShown: false,
+                                                                presentation:
+                                                                    "modal",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-calendar-day"
+                                                            options={{
+                                                                headerShown: false,
+                                                                animation:
+                                                                    "slide_from_right",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-bookings-search"
+                                                            options={{
+                                                                headerShown: false,
+                                                                presentation:
+                                                                    "modal",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-blocked-dates"
+                                                            options={{
+                                                                headerShown: false,
+                                                                presentation:
+                                                                    "modal",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-synced-calendars"
+                                                            options={{
+                                                                headerShown: false,
+                                                                presentation:
+                                                                    "modal",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-place-filter"
+                                                            options={{
+                                                                headerShown: false,
+                                                                presentation:
+                                                                    "modal",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-add-blocking"
+                                                            options={{
+                                                                headerShown: false,
+                                                                presentation:
+                                                                    "modal",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-add-options"
+                                                            options={{
+                                                                presentation:
+                                                                    "formSheet",
+                                                                sheetAllowedDetents:
+                                                                    "fitToContents",
+                                                                sheetGrabberVisible: true,
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="host-place-options"
+                                                            options={{
+                                                                presentation:
+                                                                    "formSheet",
+                                                                sheetAllowedDetents:
+                                                                    "fitToContents",
+                                                                sheetGrabberVisible: true,
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="place-wizard"
+                                                            options={{
+                                                                headerShown: false,
+                                                                // A plain full-screen card (NOT fullScreenModal):
+                                                                // native modals report a 0 top-inset here, which
+                                                                // pushes the header under the status bar and eats
+                                                                // taps on the close/save buttons.
+                                                                animation:
+                                                                    "slide_from_right",
+                                                                gestureEnabled: false,
                                                             }}
                                                         />
                                                         <Stack.Screen

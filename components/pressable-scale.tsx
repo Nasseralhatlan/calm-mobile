@@ -1,5 +1,5 @@
 import { forwardRef, type ReactNode } from 'react';
-import { Pressable, type GestureResponderEvent, type PressableProps, type ViewStyle } from 'react-native';
+import { Pressable, type GestureResponderEvent, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -14,7 +14,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 interface PressableScaleProps extends PressableProps {
   scaleTo?: number;
   children?: ReactNode;
-  style?: ViewStyle | ViewStyle[];
+  style?: StyleProp<ViewStyle>;
   haptic?: HapticKind;
 }
 

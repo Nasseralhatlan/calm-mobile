@@ -1,256 +1,465 @@
-import { Image } from 'expo-image';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image } from "expo-image";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import {
+    FlatList,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { StarIcon } from '@/components/icons/star-icon';
-import { HostHeader, HOST_HEADER_HEIGHT } from '@/components/host/host-header';
-import { SkeletonBlock } from '@/components/skeleton-block';
-import { ThemedText } from '@/components/themed-text';
-import { Colors, Spacing, fontFamilyFor } from '@/constants/theme';
-import { useAuthState } from '@/data/auth-state';
-import { getHostListings, type ApiHostListing, type HostReviewStatus } from '@/lib/api';
-import { formatSar } from '@/lib/format';
-import { useLocale, useT } from '@/lib/i18n';
+import { HostFab } from "@/components/host/host-fab";
+import { HostHeader, HOST_HEADER_HEIGHT } from "@/components/host/host-header";
+import { PressableScale } from "@/components/pressable-scale";
+import { SkeletonBlock } from "@/components/skeleton-block";
+import { ThemedText } from "@/components/themed-text";
+import { Colors, Spacing, fontFamilyFor } from "@/constants/theme";
+import { useAuthState } from "@/data/auth-state";
+import { hostPlaceStatusBadge } from "@/data/host-place-actions";
+import { getHostListings, type ApiHostListing } from "@/lib/api";
+import { formatSarInt } from "@/lib/format";
+import { pickLang, useLocale, useT } from "@/lib/i18n";
 
-const TEXT_PRIMARY = '#000000';
-const TEXT_SECONDARY = '#6B7280';
-const DIVIDER = '#F0F0F0';
-const PER_PAGE = 20;
+const TEXT_PRIMARY = "#000000";
 const MIN_SKELETON_MS = 400;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Localized = { ar: string; en: string };
+type GridItem = ApiHostListing | { id: "__spacer__"; __spacer: true };
 
-const REVIEW_THEME: Record<HostReviewStatus, { bg: string; fg: string; label: Localized }> = {
-  draft: { bg: '#F4F4F4', fg: '#374151', label: { ar: 'مسودة', en: 'Draft' } },
-  pending_review: { bg: '#FEF3C7', fg: '#B45309', label: { ar: 'قيد المراجعة', en: 'In review' } },
-  approved: { bg: '#E7F8EE', fg: '#15803D', label: { ar: 'منشور', en: 'Live' } },
-  rejected: { bg: '#FEE4E2', fg: '#B42318', label: { ar: 'مرفوض', en: 'Rejected' } },
-};
-
-function RowSkeleton() {
-  return (
-    <View style={styles.skelCard}>
-      <SkeletonBlock style={styles.skelThumb} />
-      <View style={styles.skelBody}>
-        <SkeletonBlock style={{ width: '70%', height: 14 }} />
-        <SkeletonBlock style={{ width: '40%', height: 12 }} />
-        <SkeletonBlock style={{ width: '55%', height: 12 }} />
-      </View>
-    </View>
-  );
+function isSpacer(i: GridItem): i is { id: "__spacer__"; __spacer: true } {
+    return "__spacer" in i;
 }
 
-function ListingCardRow({ listing }: { listing: ApiHostListing }) {
-  const { locale } = useLocale();
-  const t = useT();
-  const isRTL = locale === 'ar';
-  const rowDir = 'row' as const;
-  const align = 'left' as const;
-  const wd = isRTL ? ('rtl' as const) : ('ltr' as const);
+function PlaceGridCard({ listing }: { listing: ApiHostListing }) {
+    const { locale } = useLocale();
+    const t = useT();
+    const router = useRouter();
 
-  const review = REVIEW_THEME[listing.review_status];
-  const cityName = locale === 'ar' ? listing.city.name_ar : listing.city.name_en;
+    const badge = hostPlaceStatusBadge(listing);
+    // Drafts can be missing a title / city / area entirely.
+    const title =
+        pickLang(listing.title_ar, listing.title_en, listing.title) ||
+        t({ ar: "مسودة بدون اسم", en: "Untitled draft" });
 
-  return (
-    <View style={[styles.card, { flexDirection: rowDir }]}>
-      <Image
-        source={{ uri: listing.cover_photo_url ?? undefined }}
-        style={styles.thumb}
-        contentFit="cover"
-        transition={250}
-      />
-      <View style={styles.body}>
-        <View style={[styles.topRow, { flexDirection: rowDir }]}>
-          <ThemedText
-            numberOfLines={1}
-            style={[styles.title, { fontFamily: fontFamilyFor('bold', locale), textAlign: align, writingDirection: wd }]}>
-            {listing.title}
-          </ThemedText>
-          <View style={[styles.statusChip, { backgroundColor: review.bg }]}>
-            <ThemedText style={[styles.statusChipText, { color: review.fg, fontFamily: fontFamilyFor('bold', locale) }]}>
-              {t(review.label)}
-            </ThemedText>
-          </View>
+    // Edit chip / long-press open the "manage place" modal (support-style).
+    const openOptions = () =>
+        router.push({
+            pathname: "/host-place-options",
+            params: {
+                id: listing.id,
+                review_status: listing.review_status,
+                status: listing.status,
+                title,
+                cover: listing.cover_photo_url ?? undefined,
+            },
+        });
+    const cityName = listing.city
+        ? pickLang(listing.city.name_ar, listing.city.name_en)
+        : null;
+    const areaName = listing.city_area
+        ? pickLang(listing.city_area.name_ar, listing.city_area.name_en)
+        : null;
+    const location = [areaName, cityName].filter(Boolean).join(" · ");
+
+    // Tapping previews the listing as a customer sees it (works pre-publish).
+    const openPreview = () =>
+        router.push({
+            pathname: "/listing/[id]",
+            params: { id: listing.id, preview: "1" },
+        });
+
+    return (
+        <PressableScale
+            scaleTo={0.98}
+            haptic="forward"
+            onPress={openPreview}
+            onLongPress={openOptions}
+            style={styles.card}
+        >
+            <View style={styles.imageWrap}>
+                {listing.cover_photo_url ? (
+                    <Image
+                        source={{ uri: listing.cover_photo_url }}
+                        style={styles.image}
+                        contentFit="cover"
+                        transition={200}
+                    />
+                ) : (
+                    <View style={styles.imageFallback}>
+                        <ThemedText style={styles.fallbackGlyph}>
+                            {listing.type?.icon ?? "🏡"}
+                        </ThemedText>
+                    </View>
+                )}
+                <View style={[styles.badge, { backgroundColor: badge.bg }]}>
+                    <ThemedText
+                        style={[
+                            styles.badgeText,
+                            { color: badge.fg, fontFamily: fontFamilyFor("bold", locale) },
+                        ]}
+                    >
+                        {t(badge.label)}
+                    </ThemedText>
+                </View>
+                <PressableScale
+                    scaleTo={0.9}
+                    haptic="select"
+                    onPress={openOptions}
+                    style={styles.editChip}
+                >
+                    <ThemedText
+                        style={[
+                            styles.editChipText,
+                            { fontFamily: fontFamilyFor("bold", locale) },
+                        ]}
+                    >
+                        {t({ ar: "إدارة", en: "Manage" })}
+                    </ThemedText>
+                </PressableScale>
+            </View>
+
+            <View style={styles.meta}>
+                <ThemedText
+                    numberOfLines={1}
+                    style={[styles.title, { fontFamily: fontFamilyFor("medium", locale) }]}
+                >
+                    {title}
+                </ThemedText>
+                {location ? (
+                    <ThemedText
+                        numberOfLines={1}
+                        style={[
+                            styles.sub,
+                            { fontFamily: fontFamilyFor("regular", locale) },
+                        ]}
+                    >
+                        {location}
+                    </ThemedText>
+                ) : null}
+                <ThemedText
+                    numberOfLines={1}
+                    style={[styles.price, { fontFamily: fontFamilyFor("medium", locale) }]}
+                >
+                    {formatSarInt(listing.price)}
+                </ThemedText>
+                {listing.review_status === "rejected" && listing.rejection_reason ? (
+                    <ThemedText
+                        numberOfLines={2}
+                        style={[
+                            styles.reject,
+                            { fontFamily: fontFamilyFor("regular", locale) },
+                        ]}
+                    >
+                        {listing.rejection_reason}
+                    </ThemedText>
+                ) : null}
+            </View>
+        </PressableScale>
+    );
+}
+
+function CardSkeleton() {
+    return (
+        <View style={styles.card}>
+            <SkeletonBlock style={styles.image} />
+            <View style={styles.meta}>
+                <SkeletonBlock style={{ width: "70%", height: 13 }} />
+                <SkeletonBlock style={{ width: "50%", height: 11 }} />
+            </View>
         </View>
-
-        <ThemedText
-          numberOfLines={1}
-          style={[styles.meta, { fontFamily: fontFamilyFor('regular', locale), textAlign: align, writingDirection: wd }]}>
-          {cityName} · {formatSar(listing.price)}
-          {listing.status === 'inactive' ? ` · ${t({ ar: 'متوقف', en: 'Inactive' })}` : ''}
-        </ThemedText>
-
-        <View style={[styles.statsRow, { flexDirection: rowDir }]}>
-          <View style={[styles.stat, { flexDirection: rowDir }]}>
-            <StarIcon size={11} color={TEXT_PRIMARY} />
-            <ThemedText style={[styles.statText, { fontFamily: fontFamilyFor('medium', locale) }]}>
-              {' '}
-              {listing.rating.avg != null ? listing.rating.avg.toFixed(1) : '—'} ({listing.rating.count})
-            </ThemedText>
-          </View>
-          <ThemedText style={[styles.statText, { fontFamily: fontFamilyFor('regular', locale) }]}>
-            {listing.bookings_count} {t({ ar: 'حجز', en: 'bookings' })}
-          </ThemedText>
-          <ThemedText style={[styles.statText, { fontFamily: fontFamilyFor('regular', locale) }]}>
-            {listing.likes_count} {t({ ar: 'إعجاب', en: 'likes' })}
-          </ThemedText>
-        </View>
-
-        {listing.review_status === 'rejected' && listing.rejection_reason ? (
-          <ThemedText
-            numberOfLines={2}
-            style={[styles.reject, { fontFamily: fontFamilyFor('regular', locale), textAlign: align, writingDirection: wd }]}>
-            {listing.rejection_reason}
-          </ThemedText>
-        ) : null}
-      </View>
-    </View>
-  );
+    );
 }
 
 export default function HostListings() {
-  const t = useT();
-  const { locale } = useLocale();
-  const { token } = useAuthState();
-  const insets = useSafeAreaInsets();
-  const headerHeight = insets.top + HOST_HEADER_HEIGHT;
+    const t = useT();
+    const { locale } = useLocale();
+    const router = useRouter();
+    const { token } = useAuthState();
+    const insets = useSafeAreaInsets();
+    const headerHeight = insets.top + HOST_HEADER_HEIGHT;
 
-  const [items, setItems] = useState<ApiHostListing[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const loadedOnce = useRef(false);
+    const [items, setItems] = useState<ApiHostListing[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const loadedOnce = useRef(false);
 
-  const load = useCallback(async (nextPage: number) => {
-    const res = await getHostListings({ page: nextPage, per_page: PER_PAGE });
-    setItems((prev) => (nextPage === 1 ? res.items : [...prev, ...res.items]));
-    setHasMore(res.pagination.has_more);
-    setPage(res.pagination.page);
-    loadedOnce.current = true;
-  }, []);
+    // The endpoint is unpaginated — one fetch returns every listing.
+    const load = useCallback(async () => {
+        setItems(await getHostListings());
+        loadedOnce.current = true;
+    }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!token) return;
-      let active = true;
-      const firstLoad = !loadedOnce.current;
-      if (firstLoad) setLoading(true);
-      const work = firstLoad
-        ? Promise.all([load(1), sleep(MIN_SKELETON_MS)]).then(() => undefined)
-        : load(1);
-      work
-        .catch(() => {})
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-      return () => {
-        active = false;
-      };
-    }, [load, token]),
-  );
+    const onRefresh = useCallback(async () => {
+        setRefreshing(true);
+        try {
+            await load();
+        } catch {
+            // keep the current list on a failed refresh
+        } finally {
+            setRefreshing(false);
+        }
+    }, [load]);
 
-  const onEndReached = () => {
-    if (loading || loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    load(page + 1)
-      .catch(() => setHasMore(false))
-      .finally(() => setLoadingMore(false));
-  };
+    useFocusEffect(
+        useCallback(() => {
+            if (!token) return;
+            let active = true;
+            const firstLoad = !loadedOnce.current;
+            if (firstLoad) setLoading(true);
+            const work = firstLoad
+                ? Promise.all([load(), sleep(MIN_SKELETON_MS)]).then(
+                      () => undefined,
+                  )
+                : load();
+            work.catch(() => {}).finally(() => {
+                if (active) setLoading(false);
+            });
+            return () => {
+                active = false;
+            };
+        }, [load, token]),
+    );
 
-  const contentPad = {
-    paddingTop: headerHeight + Spacing[4],
-    paddingBottom: insets.bottom + Spacing[16],
-  };
+    const contentPad = {
+        paddingTop: headerHeight + Spacing[4],
+        paddingBottom: insets.bottom + Spacing[16],
+    };
 
-  return (
-    <View style={styles.container}>
-      <HostHeader title={t({ ar: 'عقاراتي', en: 'My listings' })} />
-
-      {loading ? (
-        <FlatList
-          data={[0, 1, 2, 3]}
-          keyExtractor={(i) => `s${i}`}
-          renderItem={() => <RowSkeleton />}
-          scrollEnabled={false}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scroll, contentPad]}
+    // The header is a translucent overlay the list scrolls under, so the pull-to-
+    // refresh spinner would sit at y=0 behind it. On iOS a top contentInset makes
+    // the spinner land below the header; Android uses progressViewOffset. (Same
+    // approach as the guest home.)
+    const refreshTop = contentPad.paddingTop;
+    const iosScroll =
+        Platform.OS === "ios"
+            ? {
+                  contentInset: { top: refreshTop },
+                  contentOffset: { x: 0, y: -refreshTop },
+                  scrollIndicatorInsets: { top: refreshTop },
+              }
+            : null;
+    const refreshCtl = (
+        <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.light.coral}
+            colors={[Colors.light.coral]}
+            progressViewOffset={Platform.OS === "ios" ? 0 : refreshTop}
         />
-      ) : items.length === 0 ? (
-        <View style={[styles.empty, { paddingTop: headerHeight + Spacing[16] }]}>
-          <ThemedText style={[styles.emptyTitle, { fontFamily: fontFamilyFor('bold', locale) }]}>
-            {t({ ar: 'لا توجد عقارات', en: 'No listings yet' })}
-          </ThemedText>
-          <ThemedText style={[styles.emptyBody, { fontFamily: fontFamilyFor('regular', locale) }]}>
-            {t({ ar: 'أضف عقارك الأول من لوحة المضيف على الويب.', en: 'Add your first place from the host web dashboard.' })}
-          </ThemedText>
+    );
+
+    // Pad an odd last row so the lone card doesn't stretch full width.
+    const gridData: GridItem[] =
+        items.length % 2 === 1
+            ? [...items, { id: "__spacer__", __spacer: true }]
+            : items;
+
+    return (
+        <View style={styles.container}>
+            <HostHeader title={t({ ar: "عقاراتي", en: "My listings" })} />
+
+            {loading ? (
+                <FlatList
+                    data={[0, 1, 2, 3, 4, 5]}
+                    keyExtractor={(i) => `s${i}`}
+                    numColumns={2}
+                    renderItem={() => <CardSkeleton />}
+                    scrollEnabled={false}
+                    showsVerticalScrollIndicator={false}
+                    columnWrapperStyle={styles.column}
+                    contentContainerStyle={[styles.scroll, contentPad]}
+                />
+            ) : items.length === 0 ? (
+                <ScrollView
+                    contentContainerStyle={styles.flexGrow}
+                    showsVerticalScrollIndicator={false}
+                    {...iosScroll}
+                    refreshControl={refreshCtl}
+                >
+                    <View
+                        style={[
+                            styles.empty,
+                            {
+                                paddingTop:
+                                    Platform.OS === "ios"
+                                        ? Spacing[16]
+                                        : headerHeight + Spacing[16],
+                            },
+                        ]}
+                    >
+                    <ThemedText
+                        style={[
+                            styles.emptyTitle,
+                            { fontFamily: fontFamilyFor("bold", locale) },
+                        ]}
+                    >
+                        {t({ ar: "لا توجد عقارات", en: "No listings yet" })}
+                    </ThemedText>
+                    <ThemedText
+                        style={[
+                            styles.emptyBody,
+                            { fontFamily: fontFamilyFor("regular", locale) },
+                        ]}
+                    >
+                        {t({
+                            ar: "أضف عقارك الأول وابدأ باستقبال الحجوزات.",
+                            en: "Add your first place and start taking bookings.",
+                        })}
+                    </ThemedText>
+                    <PressableScale
+                        scaleTo={0.97}
+                        haptic="forward"
+                        onPress={() => router.push("/place-wizard")}
+                        style={styles.emptyBtn}
+                    >
+                        <ThemedText
+                            style={[
+                                styles.emptyBtnText,
+                                { fontFamily: fontFamilyFor("bold", locale) },
+                            ]}
+                        >
+                            {t({ ar: "أضف عقارًا", en: "Add a place" })}
+                        </ThemedText>
+                    </PressableScale>
+                    </View>
+                </ScrollView>
+            ) : (
+                <FlatList
+                    data={gridData}
+                    keyExtractor={(l) => l.id}
+                    numColumns={2}
+                    renderItem={({ item }) =>
+                        isSpacer(item) ? (
+                            <View style={styles.spacer} />
+                        ) : (
+                            <PlaceGridCard listing={item} />
+                        )
+                    }
+                    showsVerticalScrollIndicator={false}
+                    columnWrapperStyle={styles.column}
+                    {...iosScroll}
+                    contentContainerStyle={[
+                        styles.scroll,
+                        {
+                            paddingTop:
+                                Platform.OS === "ios" ? 0 : refreshTop,
+                            paddingBottom: contentPad.paddingBottom,
+                        },
+                    ]}
+                    refreshControl={refreshCtl}
+                    removeClippedSubviews
+                    initialNumToRender={8}
+                    windowSize={5}
+                />
+            )}
+
+            {!loading ? (
+                <View
+                    style={[
+                        styles.fab,
+                        { bottom: insets.bottom * 0.75 + 64 + Spacing[4] },
+                    ]}
+                    pointerEvents="box-none"
+                >
+                    <HostFab onPress={() => router.push("/place-wizard")}>
+                        <ThemedText style={styles.fabPlus}>+</ThemedText>
+                    </HostFab>
+                </View>
+            ) : null}
         </View>
-      ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(l) => l.id}
-          renderItem={({ item }) => <ListingCardRow listing={item} />}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scroll, contentPad]}
-          onEndReached={onEndReached}
-          onEndReachedThreshold={0.3}
-          removeClippedSubviews
-          initialNumToRender={8}
-          windowSize={5}
-          ListFooterComponent={loadingMore ? <RowSkeleton /> : null}
-        />
-      )}
-    </View>
-  );
+    );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.light.background },
-  scroll: { paddingHorizontal: Spacing[5], gap: Spacing[3] },
-  empty: { flex: 1, alignItems: 'center', paddingHorizontal: Spacing[8], gap: Spacing[2] },
-  emptyTitle: { fontSize: 18, lineHeight: 24, color: TEXT_PRIMARY, textAlign: 'center' },
-  emptyBody: { fontSize: 14, lineHeight: 21, color: Colors.light.textMuted, textAlign: 'center' },
+    container: { flex: 1, backgroundColor: Colors.light.background },
+    flexGrow: { flexGrow: 1 },
+    scroll: { paddingHorizontal: Spacing[5], gap: Spacing[4] },
+    column: { gap: Spacing[3] },
+    empty: {
+        flex: 1,
+        alignItems: "center",
+        paddingHorizontal: Spacing[8],
+        gap: Spacing[3],
+    },
+    emptyTitle: {
+        fontSize: 18,
+        lineHeight: 24,
+        color: TEXT_PRIMARY,
+        textAlign: "center",
+    },
+    emptyBody: {
+        fontSize: 14,
+        lineHeight: 21,
+        color: Colors.light.textMuted,
+        textAlign: "center",
+    },
+    emptyBtn: {
+        marginTop: Spacing[2],
+        height: 50,
+        paddingHorizontal: Spacing[8],
+        borderRadius: 16,
+        borderCurve: "continuous",
+        backgroundColor: Colors.light.coral,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    emptyBtnText: { fontSize: 15, color: "#FFFFFF" },
 
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderCurve: 'continuous',
-    borderWidth: 0.5,
-    borderColor: DIVIDER,
-    padding: Spacing[2] + 2,
-    alignItems: 'center',
-    gap: Spacing[3],
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.06,
-    shadowRadius: 18,
-    elevation: 3,
-  },
-  thumb: { width: 84, height: 84, borderRadius: 14, borderCurve: 'continuous', backgroundColor: '#F3F4F6' },
-  body: { flex: 1, gap: Spacing[1] + 2, paddingVertical: 2 },
-  topRow: { alignItems: 'center', gap: Spacing[2] },
-  title: { flex: 1, fontSize: 15, lineHeight: 20, color: TEXT_PRIMARY },
-  meta: { fontSize: 12, lineHeight: 16, color: TEXT_SECONDARY },
-  statsRow: { marginTop: Spacing[1], alignItems: 'center', gap: Spacing[3], flexWrap: 'wrap' },
-  stat: { alignItems: 'center' },
-  statText: { fontSize: 11, lineHeight: 15, color: TEXT_SECONDARY },
-  reject: { marginTop: 2, fontSize: 11, lineHeight: 15, color: '#B42318' },
-  statusChip: { paddingHorizontal: Spacing[2] + 2, paddingVertical: 3, borderRadius: 999 },
-  statusChipText: { fontSize: 10, lineHeight: 13 },
+    card: { flex: 1 },
+    spacer: { flex: 1 },
+    imageWrap: {
+        width: "100%",
+        aspectRatio: 1,
+        borderRadius: 20,
+        borderCurve: "continuous",
+        overflow: "hidden",
+        backgroundColor: "#F3F4F6",
+    },
+    image: { width: "100%", aspectRatio: 1, borderRadius: 20 },
+    imageFallback: {
+        ...StyleSheet.absoluteFillObject,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#F3F4F6",
+    },
+    fallbackGlyph: { fontSize: 40, lineHeight: 46 },
+    badge: {
+        position: "absolute",
+        top: Spacing[2],
+        insetInlineStart: Spacing[2],
+        paddingHorizontal: Spacing[2] + 2,
+        paddingVertical: 3,
+        borderRadius: 999,
+    },
+    badgeText: { fontSize: 10, lineHeight: 13 },
+    editChip: {
+        position: "absolute",
+        top: Spacing[2],
+        insetInlineEnd: Spacing[2],
+        paddingHorizontal: Spacing[3],
+        paddingVertical: 5,
+        borderRadius: 999,
+        backgroundColor: "rgba(255,255,255,0.92)",
+        alignItems: "center",
+        justifyContent: "center",
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.12,
+        shadowRadius: 6,
+        elevation: 2,
+    },
+    editChipText: { fontSize: 11, lineHeight: 15, color: "#111111" },
 
-  skelCard: {
-    flexDirection: 'row',
-    gap: Spacing[3],
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 0.5,
-    borderColor: DIVIDER,
-    padding: Spacing[2] + 2,
-    alignItems: 'center',
-  },
-  skelThumb: { width: 84, height: 84, borderRadius: 14 },
-  skelBody: { flex: 1, gap: Spacing[2] },
+    meta: { paddingTop: Spacing[2], gap: 3 },
+    title: { fontSize: 14, lineHeight: 19, color: TEXT_PRIMARY },
+    sub: { fontSize: 12, lineHeight: 16, color: "#6B7280" },
+    price: { fontSize: 13, lineHeight: 18, color: TEXT_PRIMARY },
+    reject: { marginTop: 2, fontSize: 11, lineHeight: 15, color: "#B42318" },
+
+    // Physical `right` so the add button stays bottom-right in both languages.
+    fab: { position: "absolute", right: Spacing[5] },
+    fabPlus: { color: "#FFFFFF", fontSize: 30, lineHeight: 34, marginTop: -2 },
 });

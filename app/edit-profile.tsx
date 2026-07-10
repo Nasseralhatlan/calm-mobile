@@ -121,7 +121,6 @@ export default function EditProfileScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const avatarPreview = avatar?.uri ?? user?.avatar_url ?? null;
-  const initial = (user?.name ?? '؟').slice(0, 1);
 
   const pickImage = async () => {
     // Ask in-app first (the OS prompt). If the user refuses — now or before —
@@ -224,9 +223,13 @@ export default function EditProfileScreen() {
               {avatarPreview ? (
                 <Image source={{ uri: avatarPreview }} style={styles.avatarImg} contentFit="cover" transition={150} />
               ) : (
-                <ThemedText style={[styles.avatarInitial, { fontFamily: fontFamilyFor('bold', locale) }]}>
-                  {initial}
-                </ThemedText>
+                <View style={styles.avatarFallback}>
+                  <Image
+                    source={require('@/assets/logo/logo-white.png')}
+                    style={styles.avatarLogo}
+                    contentFit="contain"
+                  />
+                </View>
               )}
               <View style={styles.cameraBadge}>
                 <IconSymbol name="square.and.arrow.up" size={14} color="#FFFFFF" />
@@ -240,14 +243,30 @@ export default function EditProfileScreen() {
           </View>
 
           <Field label={t({ ar: 'الاسم', en: 'Name' })} locale={locale} align={align}>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder={t({ ar: 'اسمك', en: 'Your name' })}
-              placeholderTextColor="#C7C7C7"
-              style={[styles.input, { fontFamily: fontFamilyFor('regular', locale), textAlign: align }]}
-              maxLength={120}
-            />
+            <View style={styles.inputWrap}>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                style={[styles.input, { fontFamily: fontFamilyFor('regular', locale), textAlign: align }]}
+                maxLength={120}
+              />
+              {!name ? (
+                <View pointerEvents="none" style={styles.inputPlaceholderBox}>
+                  <ThemedText
+                    numberOfLines={1}
+                    style={[
+                      styles.inputPlaceholder,
+                      {
+                        fontFamily: fontFamilyFor('regular', locale),
+                        textAlign: align,
+                        writingDirection: isRTL ? 'rtl' : 'ltr',
+                      },
+                    ]}>
+                    {t({ ar: 'اسمك', en: 'Your name' })}
+                  </ThemedText>
+                </View>
+              ) : null}
+            </View>
           </Field>
 
           <Field label={t({ ar: 'الجنس', en: 'Gender' })} locale={locale} align={align}>
@@ -390,7 +409,16 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     backgroundColor: '#F0F0F0',
   },
-  avatarInitial: { fontSize: 40, lineHeight: 48, color: TEXT_SECONDARY },
+  avatarFallback: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 25,
+    borderCurve: 'continuous',
+    backgroundColor: '#D3D3D3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarLogo: { width: '58%', height: '58%' },
   cameraBadge: {
     position: 'absolute',
     bottom: 0,
@@ -408,6 +436,17 @@ const styles = StyleSheet.create({
 
   field: { gap: Spacing[2] },
   fieldLabel: { fontSize: 13, lineHeight: 18, color: TEXT_SECONDARY },
+  inputWrap: { position: 'relative' },
+  inputPlaceholderBox: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    paddingHorizontal: Spacing[4],
+    justifyContent: 'center',
+  },
+  inputPlaceholder: { width: '100%', fontSize: 15, color: '#C7C7C7' },
   input: {
     backgroundColor: '#FAFAFA',
     borderRadius: 14,

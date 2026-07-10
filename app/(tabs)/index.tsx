@@ -17,8 +17,10 @@ import {
 
 import { EntranceItem } from "@/components/entrance-item";
 import { HomeResumeCard } from "@/components/home-resume-card";
+import { IbanReminder } from "@/components/host/iban-reminder";
 import { MagnifierIcon } from "@/components/icons/magnifier-icon";
 import { SearchPlusIcon } from "@/components/icons/search-plus-icon";
+import { SwitchIcon } from "@/components/icons/switch-icon";
 import { PlaceCardCompact } from "@/components/place-card-compact";
 import { PressableScale } from "@/components/pressable-scale";
 import { ThemedText } from "@/components/themed-text";
@@ -31,6 +33,7 @@ import {
     Spacing,
     fontFamilyFor,
 } from "@/constants/theme";
+import { HOST_MODE_ENABLED } from "@/constants/features";
 import { useAuthState } from "@/data/auth-state";
 import { invalidatePlaceCaches } from "@/data/caches";
 import { useHomeData, useHomeRefresh } from "@/data/home";
@@ -73,7 +76,8 @@ export default function ExploreScreen() {
         );
     };
 
-    const { user } = useAuthState();
+    const { user, isAuthed } = useAuthState();
+    const isHost = user?.is_host === true;
     const firstName = useMemo(() => {
         const name = user?.name?.trim();
         if (name) return name.split(" ")[0];
@@ -192,6 +196,66 @@ export default function ExploreScreen() {
                         </ThemedText>
                     </View>
                 </EntranceItem>
+
+                {isAuthed && isHost ? (
+                    <EntranceItem delay={70}>
+                        <View style={styles.hostBlock}>
+                            {HOST_MODE_ENABLED ? (
+                                <PressableScale
+                                    scaleTo={0.97}
+                                    haptic="forward"
+                                    onPress={() =>
+                                        router.push({
+                                            pathname: "/mode-transition",
+                                            params: { to: "host" },
+                                        })
+                                    }
+                                    style={styles.switchHostCard}
+                                >
+                                    <View style={styles.switchHostIcon}>
+                                        <SwitchIcon size={18} color="#FFFFFF" />
+                                    </View>
+                                    <View style={styles.switchHostText}>
+                                        <ThemedText
+                                            style={[
+                                                styles.switchHostTitle,
+                                                {
+                                                    fontFamily: fontFamilyFor("bold", locale),
+                                                    textAlign: "left",
+                                                    writingDirection: isRTL ? "rtl" : "ltr",
+                                                },
+                                            ]}
+                                        >
+                                            {t({ ar: "وضع المضيف", en: "Host mode" })}
+                                        </ThemedText>
+                                        <ThemedText
+                                            numberOfLines={1}
+                                            style={[
+                                                styles.switchHostBody,
+                                                {
+                                                    fontFamily: fontFamilyFor("regular", locale),
+                                                    textAlign: "left",
+                                                    writingDirection: isRTL ? "rtl" : "ltr",
+                                                },
+                                            ]}
+                                        >
+                                            {t({
+                                                ar: "أدر وحداتك وحجوزاتك",
+                                                en: "Manage your places & bookings",
+                                            })}
+                                        </ThemedText>
+                                    </View>
+                                    <IconSymbol
+                                        name={isRTL ? "chevron.left" : "chevron.right"}
+                                        size={16}
+                                        color="#FFFFFF"
+                                    />
+                                </PressableScale>
+                            ) : null}
+                            <IbanReminder />
+                        </View>
+                    </EntranceItem>
+                ) : null}
 
                 <EntranceItem delay={80}>
                     <HomeResumeCard />
@@ -533,6 +597,37 @@ const styles = StyleSheet.create({
         marginTop: Spacing[5],
     },
     greeting: { fontSize: 16, lineHeight: 22 },
+
+    hostBlock: {
+        paddingHorizontal: Spacing[5],
+        marginTop: Spacing[4],
+        marginBottom: Spacing[4],
+        gap: Spacing[3],
+    },
+    switchHostCard: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: Spacing[3],
+        padding: Spacing[4],
+        borderRadius: 18,
+        borderCurve: "continuous",
+        backgroundColor: "#111111",
+    },
+    switchHostIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(255,255,255,0.14)",
+    },
+    switchHostText: { flex: 1, gap: 2 },
+    switchHostTitle: { fontSize: 15, lineHeight: 20, color: "#FFFFFF" },
+    switchHostBody: {
+        fontSize: 12,
+        lineHeight: 17,
+        color: "rgba(255,255,255,0.7)",
+    },
 
     grid: {
         marginTop: Spacing[6],

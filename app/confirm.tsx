@@ -24,6 +24,11 @@ export default function ConfirmScreen() {
     requestAnimationFrame(() => cfg?.onConfirm());
   };
 
+  const secondary = () => {
+    router.back();
+    requestAnimationFrame(() => cfg?.onSecondary?.());
+  };
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -48,6 +53,23 @@ export default function ConfirmScreen() {
           {cfg?.confirmLabel ?? t({ ar: 'تأكيد', en: 'Confirm' })}
         </ThemedText>
       </PressableScale>
+
+      {cfg?.secondaryLabel ? (
+        <PressableScale
+          onPress={secondary}
+          scaleTo={0.98}
+          haptic="back"
+          style={[styles.btn, styles.btnSecondary]}>
+          <ThemedText
+            style={[
+              styles.btnSecondaryText,
+              cfg.secondaryDestructive ? styles.btnSecondaryDanger : null,
+              { fontFamily: fontFamilyFor('bold', locale) },
+            ]}>
+            {cfg.secondaryLabel}
+          </ThemedText>
+        </PressableScale>
+      ) : null}
     </View>
   );
 }
@@ -80,4 +102,7 @@ const styles = StyleSheet.create({
   btnPrimary: { backgroundColor: '#000000' },
   btnDanger: { backgroundColor: DANGER },
   btnText: { color: '#FFFFFF', fontSize: 16, lineHeight: 21 },
+  btnSecondary: { backgroundColor: '#F4F4F4' },
+  btnSecondaryText: { color: TEXT_PRIMARY, fontSize: 16, lineHeight: 21 },
+  btnSecondaryDanger: { color: DANGER },
 });

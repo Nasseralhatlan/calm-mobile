@@ -1,59 +1,67 @@
 import { Image } from 'expo-image';
-import { Linking, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
-import { WhatsAppIcon } from '@/components/icons/whatsapp-icon';
+import { PhaseChip, phaseTimeLabel } from '@/components/booking-phase-chip';
 import { PressableScale } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import { bookingStatusView } from '@/data/booking-status';
+import { setSelectedHostBooking } from '@/data/selected-host-booking';
+import { bookingPhase } from '@/lib/booking-time';
 import { formatSar } from '@/lib/format';
-import { useLocale, useT } from '@/lib/i18n';
+import { pickLang, useLocale, useT } from '@/lib/i18n';
 import type { ApiHostBookingItem } from '@/lib/api';
 import { Spacing, fontFamilyFor } from '@/constants/theme';
 
 const TEXT_PRIMARY = '#000000';
 const TEXT_SECONDARY = '#6B7280';
 const DIVIDER = '#F0F0F0';
-const WHATSAPP_GREEN = '#25D366';
 
 function formatRange(startISO: string, endISO: string, locale: 'ar' | 'en'): string {
   const a = new Date(`${startISO}T00:00:00`);
   const b = new Date(`${endISO}T00:00:00`);
-  const fmt = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-US', {
-    day: 'numeric',
-    month: 'short',
-  });
+  // Built defensively — some JS engines (Hermes) throw on rich Arabic locale
+  // strings; fall back to en-US rather than crash.
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-US', opts);
+  } catch {
+    fmt = new Intl.DateTimeFormat('en-US', opts);
+  }
   if (startISO === endISO) return fmt.format(a);
   return `${fmt.format(a)} – ${fmt.format(b)}`;
-}
-
-// Normalise a Saudi local number to wa.me form (966XXXXXXXXX).
-function waNumber(phone: string): string {
-  let d = phone.replace(/\D/g, '').replace(/^0+/, '');
-  if (!d.startsWith('966')) d = `966${d}`;
-  return d;
 }
 
 export function HostBookingCard({ booking }: { booking: ApiHostBookingItem }) {
   const { locale } = useLocale();
   const t = useT();
+  const router = useRouter();
   const isRTL = locale === 'ar';
   const rowDir = 'row' as const;
   const align = 'left' as const;
   const wd = isRTL ? ('rtl' as const) : ('ltr' as const);
 
   const place = booking.place;
-  const guest = booking.guest;
   const status = bookingStatusView(booking.status);
-  const placeTitle = place?.title ?? t({ ar: 'حجز', en: 'Booking' });
-  const guestName = guest?.name ?? t({ ar: 'ضيف', en: 'Guest' });
+  const phase = bookingPhase(booking);
+  const phaseTime = phase === 'other' ? null : phaseTimeLabel(booking, phase, t, locale);
+  const placeTitle =
+    (place ? pickLang(place.title_ar, place.title_en, place.title) : '') ||
+    t({ ar: 'حجز', en: 'Booking' });
 
-  const onContact = () => {
-    if (!guest?.phone) return;
-    Linking.openURL(`https://wa.me/${waNumber(guest.phone)}`).catch(() => {});
+  const openDetails = () => {
+    setSelectedHostBooking(booking);
+    router.push('/host-booking-info');
   };
 
   return (
-    <View style={[styles.card, { flexDirection: rowDir }]}>
+    <PressableScale
+      scaleTo={0.99}
+      haptic="forward"
+      onPress={openDetails}
+      style={[styles.card, { flexDirection: rowDir }]}
+    >
       <Image
         source={{ uri: place?.cover_photo_url ?? undefined }}
         style={styles.thumb}
@@ -67,39 +75,41 @@ export function HostBookingCard({ booking }: { booking: ApiHostBookingItem }) {
             style={[styles.title, { fontFamily: fontFamilyFor('bold', locale), textAlign: align, writingDirection: wd }]}>
             {placeTitle}
           </ThemedText>
-          <View style={[styles.statusChip, { backgroundColor: status.bg }]}>
-            <ThemedText style={[styles.statusChipText, { color: status.fg, fontFamily: fontFamilyFor('bold', locale) }]}>
-              {t(status.label)}
-            </ThemedText>
+          <View style={styles.statusCol}>
+            <View style={[styles.statusRow, { flexDirection: rowDir }]}>
+              <View style={[styles.statusChip, { backgroundColor: status.bg }]}>
+                <ThemedText style={[styles.statusChipText, { color: status.fg, fontFamily: fontFamilyFor('bold', locale) }]}>
+                  {t(status.label)}
+                </ThemedText>
+              </View>
+              {phase === 'ongoing' ? (
+                <PhaseChip phase="ongoing" label={t({ ar: 'جارٍ الآن', en: 'Ongoing' })} locale={locale} />
+              ) : phase === 'upcoming' ? (
+                <PhaseChip phase="upcoming" label={t({ ar: 'قادم', en: 'Upcoming' })} locale={locale} />
+              ) : null}
+            </View>
+            {phaseTime ? (
+              <ThemedText
+                numberOfLines={1}
+                style={[styles.phaseTime, { fontFamily: fontFamilyFor('medium', locale) }]}>
+                {phaseTime}
+              </ThemedText>
+            ) : null}
           </View>
         </View>
-
-        <ThemedText
-          numberOfLines={1}
-          style={[styles.meta, { fontFamily: fontFamilyFor('regular', locale), textAlign: align, writingDirection: wd }]}>
-          {guestName}
-          {guest?.phone ? ` · ${guest.phone}` : ''}
-        </ThemedText>
 
         <View style={[styles.bottomRow, { flexDirection: rowDir }]}>
           <ThemedText
             numberOfLines={1}
             style={[styles.meta, { fontFamily: fontFamilyFor('medium', locale), textAlign: align }]}>
-            {formatRange(booking.start_date, booking.end_date, locale)} · {booking.guests}{' '}
-            {t({ ar: 'ضيف', en: 'guests' })}
+            {formatRange(booking.start_date, booking.end_date, locale)}
           </ThemedText>
           <ThemedText style={[styles.price, { fontFamily: fontFamilyFor('bold', locale) }]}>
             {formatSar(booking.pricing.total)}
           </ThemedText>
         </View>
       </View>
-
-      {guest?.phone ? (
-        <PressableScale onPress={onContact} scaleTo={0.9} haptic="select" style={styles.waBtn}>
-          <WhatsAppIcon size={20} color="#FFFFFF" strokeWidth={1.7} />
-        </PressableScale>
-      ) : null}
-    </View>
+    </PressableScale>
   );
 }
 
@@ -127,19 +137,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
   },
   body: { flex: 1, gap: Spacing[1] + 2, paddingVertical: 2 },
-  topRow: { alignItems: 'center', gap: Spacing[2] },
+  topRow: { alignItems: 'flex-start', gap: Spacing[2] },
+  statusCol: { alignItems: 'flex-end', gap: 3 },
+  statusRow: { alignItems: 'center', gap: 6 },
+  phaseTime: { fontSize: 11, lineHeight: 15, color: TEXT_SECONDARY },
   title: { flex: 1, fontSize: 15, lineHeight: 20, color: TEXT_PRIMARY },
   meta: { fontSize: 12, lineHeight: 16, color: TEXT_SECONDARY },
   bottomRow: { marginTop: Spacing[1], alignItems: 'center', justifyContent: 'space-between', gap: Spacing[2] },
   price: { fontSize: 15, lineHeight: 20, color: TEXT_PRIMARY },
   statusChip: { paddingHorizontal: Spacing[2] + 2, paddingVertical: 3, borderRadius: 999 },
   statusChipText: { fontSize: 10, lineHeight: 13 },
-  waBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: WHATSAPP_GREEN,
-  },
 });

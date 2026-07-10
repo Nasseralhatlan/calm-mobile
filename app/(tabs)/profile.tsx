@@ -8,6 +8,8 @@ import {
     useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
+import { BankAccountCard } from "@/components/host/bank-account-card";
+import { IbanReminder } from "@/components/host/iban-reminder";
 import { AboutIcon } from "@/components/icons/about-icon";
 import { ContactIcon } from "@/components/icons/contact-icon";
 import { DeleteIcon } from "@/components/icons/delete-icon";
@@ -46,7 +48,7 @@ const SURFACE = "#f6f6f6";
 
 const TITLE_AR = "حســـابـــي";
 const SUBTITLE_AR =
-    "سجل الدخول حتي تتمكن من تخطيط رحلتك القادمة او التحكم في عقاراتك";
+    "سجل الدخول حتي تتمكن من تخطيط رحلتك القادمة او التحكم في وحداتك";
 const HOST_TITLE_AR = "ســجــل كــمــضــيــف";
 
 interface MenuItemConfig {
@@ -54,6 +56,60 @@ interface MenuItemConfig {
     Icon: MenuIcon;
     label: string;
     onPress: () => void;
+}
+
+/**
+ * The "Become a host" pitch — fenced by a separator above and (via the shared
+ * divider that follows it) below, so it reads as its own block between the
+ * profile and the settings menu.
+ */
+function BecomeHostSection({ onPress }: { onPress: () => void }) {
+    const { locale } = useLocale();
+    const t = useT();
+    const rtl = useRtlText();
+    return (
+        <>
+            <View style={styles.divider} />
+            <View style={styles.becomeHostSection}>
+                <ThemedText
+                    style={[
+                        styles.becomeHostTitle,
+                        rtl,
+                        { fontFamily: fontFamilyFor("bold", locale) },
+                    ]}
+                >
+                    {t({ ar: "لديك مكان للإيجار؟", en: "Have a place to rent out?" })}
+                </ThemedText>
+                <ThemedText
+                    style={[
+                        styles.becomeHostSubtitle,
+                        rtl,
+                        { fontFamily: fontFamilyFor("regular", locale) },
+                    ]}
+                >
+                    {t({
+                        ar: "أدرجه على كالم وابدأ باستقبال الحجوزات والكسب.",
+                        en: "List it on Calm to start taking bookings and earning.",
+                    })}
+                </ThemedText>
+                <PressableScale
+                    haptic="forward"
+                    scaleTo={0.97}
+                    onPress={onPress}
+                    style={styles.becomeHostBtn}
+                >
+                    <ThemedText
+                        style={[
+                            styles.becomeHostText,
+                            { fontFamily: fontFamilyFor("bold", locale) },
+                        ]}
+                    >
+                        {t({ ar: HOST_TITLE_AR, en: "Become a host" })}
+                    </ThemedText>
+                </PressableScale>
+            </View>
+        </>
+    );
 }
 
 export default function ProfileScreen() {
@@ -93,7 +149,6 @@ export default function ProfileScreen() {
 
     const phoneDisplay = user?.phone ? `0${user.phone}` : "—";
     const nameDisplay = user?.name ?? t({ ar: "مستخدم", en: "User" });
-    const initial = (user?.name ?? "ك").slice(0, 1);
     const genderDisplay = user?.gender
         ? user.gender === "male"
             ? t({ ar: "ذكر", en: "Male" })
@@ -133,6 +188,20 @@ export default function ProfileScreen() {
             },
         });
         router.push("/confirm");
+    };
+
+    // Become a host: open the add-place wizard (creating a draft is what flips
+    // `is_host` server-side). If not logged in, log in first, then jump straight
+    // into the wizard on success (via login's `next` param).
+    const goBecomeHost = () => {
+        if (!isAuthed) {
+            router.push({
+                pathname: "/login",
+                params: { next: "/place-wizard" },
+            });
+        } else {
+            router.push("/place-wizard");
+        }
     };
 
     const menuItems: MenuItemConfig[] = [
@@ -251,6 +320,9 @@ export default function ProfileScreen() {
                                 </ThemedText>
                             </PressableScale>
                         </View>
+                        {HOST_MODE_ENABLED ? (
+                            <BecomeHostSection onPress={goBecomeHost} />
+                        ) : null}
                     </>
                 ) : (
                     <>
@@ -289,19 +361,13 @@ export default function ProfileScreen() {
                                             transition={150}
                                         />
                                     ) : (
-                                        <ThemedText
-                                            style={[
-                                                styles.avatarText,
-                                                {
-                                                    fontFamily: fontFamilyFor(
-                                                        "bold",
-                                                        locale,
-                                                    ),
-                                                },
-                                            ]}
-                                        >
-                                            {initial}
-                                        </ThemedText>
+                                        <View style={styles.avatarFallback}>
+                                            <Image
+                                                source={require("@/assets/logo/logo-white.png")}
+                                                style={styles.avatarLogo}
+                                                contentFit="contain"
+                                            />
+                                        </View>
                                     )}
                                 </View>
                                 <View style={styles.userFields}>
@@ -346,49 +412,14 @@ export default function ProfileScreen() {
                             />
                         </View>
 
-                        {/* Become a host — informational only, does not switch mode */}
+                        {/* Payout account — a reminder when empty, the saved
+                            bank card (with edit / unlink) once added. */}
+                        <IbanReminder />
+                        <BankAccountCard />
+
+                        {/* Become a host → opens the add-place wizard */}
                         {showBecomeHostCard ? (
-                            <PressableScale
-                                haptic="select"
-                                scaleTo={0.98}
-                                onPress={() => {}}
-                                style={styles.hostCard}
-                            >
-                                <ThemedText
-                                    style={[
-                                        styles.hostTitle,
-                                        rtl,
-                                        {
-                                            fontFamily: fontFamilyFor(
-                                                "bold",
-                                                locale,
-                                            ),
-                                        },
-                                    ]}
-                                >
-                                    {t({
-                                        ar: HOST_TITLE_AR,
-                                        en: "Become a host",
-                                    })}
-                                </ThemedText>
-                                <ThemedText
-                                    style={[
-                                        styles.hostSubtitle,
-                                        rtl,
-                                        {
-                                            fontFamily: fontFamilyFor(
-                                                "regular",
-                                                locale,
-                                            ),
-                                        },
-                                    ]}
-                                >
-                                    {t({
-                                        ar: SUBTITLE_AR,
-                                        en: "Sign in to plan your next trip or manage your listings.",
-                                    })}
-                                </ThemedText>
-                            </PressableScale>
+                            <BecomeHostSection onPress={goBecomeHost} />
                         ) : null}
                     </>
                 )}
@@ -725,11 +756,16 @@ const styles = StyleSheet.create({
         borderCurve: "continuous",
         backgroundColor: SURFACE,
     },
-    avatarText: {
-        fontSize: 34,
-        lineHeight: 40,
-        color: TEXT_SECONDARY,
+    avatarFallback: {
+        width: "100%",
+        height: "100%",
+        borderRadius: 19,
+        borderCurve: "continuous",
+        backgroundColor: "#D3D3D3",
+        alignItems: "center",
+        justifyContent: "center",
     },
+    avatarLogo: { width: "58%", height: "58%" },
     editBtn: {
         paddingVertical: Spacing[2],
         paddingHorizontal: Spacing[4],
@@ -767,24 +803,39 @@ const styles = StyleSheet.create({
         width: "70%",
     },
 
-    hostCard: {
-        backgroundColor: "#FFFFFF",
-        borderRadius: 17,
-        borderCurve: "continuous",
-        paddingHorizontal: Spacing[5],
-        paddingVertical: Spacing[5],
-        gap: Spacing[2],
-        ...CARD_SHADOW,
+    becomeHostSection: {
+        gap: Spacing[3],
+        paddingVertical: Spacing[2],
     },
-    hostTitle: {
-        fontSize: 15,
-        lineHeight: 20,
+    becomeHostTitle: {
+        fontSize: 18,
+        lineHeight: 24,
         color: TEXT_PRIMARY,
     },
-    hostSubtitle: {
-        fontSize: 13,
+    becomeHostSubtitle: {
+        fontSize: 14,
         lineHeight: 20,
-        color: TEXT_SECONDARY,
+        color: "#6B7280",
+        marginTop: -Spacing[2],
+    },
+    becomeHostBtn: {
+        alignSelf: "stretch",
+        height: 54,
+        borderRadius: 18,
+        borderCurve: "continuous",
+        backgroundColor: Colors.light.coral,
+        alignItems: "center",
+        justifyContent: "center",
+        shadowColor: Colors.light.coral,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.28,
+        shadowRadius: 16,
+        elevation: 3,
+    },
+    becomeHostText: {
+        fontSize: 16,
+        lineHeight: 21,
+        color: "#FFFFFF",
     },
 
     divider: {

@@ -17,6 +17,7 @@ import { MagnifierIcon } from '@/components/icons/magnifier-icon';
 import { PressableScale } from '@/components/pressable-scale';
 import { ExpandableCard } from '@/components/search/expandable-card';
 import { MultiSelectContent } from '@/components/search/multi-select-content';
+import { WhenContent, type DateRange } from '@/components/search/when-content';
 import { WhereContent } from '@/components/search/where-content';
 import { ThemedText } from '@/components/themed-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -26,10 +27,12 @@ import { saveLastSearch } from '@/data/last-search';
 import { setAppliedFilters } from '@/data/search-filters';
 import { useSelectedCity } from '@/data/selected-city';
 import type { ApiCity, ApiCityArea, ApiPlaceType } from '@/lib/api';
+import { dateKey } from '@/lib/date-key';
+import { formatBookingDate, formatDateRange } from '@/lib/format';
 import { fireHaptic } from '@/lib/haptics';
 import { useLocale, useT } from '@/lib/i18n';
 
-type CardKey = 'where' | 'type' | 'area';
+type CardKey = 'where' | 'when' | 'type' | 'area';
 
 export default function SearchModal() {
   const router = useRouter();
@@ -42,10 +45,11 @@ export default function SearchModal() {
   const placeTypes = useMemo<ApiPlaceType[]>(() => home?.placeTypes ?? [], [home?.placeTypes]);
   const { city: defaultCity } = useSelectedCity();
 
-  // City defaults to Riyadh, so open straight on the Type box (or Area when
-  // arriving from a home quick-type tile).
-  const [expanded, setExpanded] = useState<CardKey>(typeId ? 'area' : 'type');
+  // City defaults to Riyadh, so open straight on When (or Area when arriving
+  // from a home quick-type tile).
+  const [expanded, setExpanded] = useState<CardKey>(typeId ? 'area' : 'when');
   const [city, setCity] = useState<ApiCity | null>(null);
+  const [dateRange, setDateRange] = useState<DateRange>({ start: null, end: null });
   const [types, setTypes] = useState<ApiPlaceType[]>([]);
   const [availableAreas, setAvailableAreas] = useState<ApiCityArea[]>([]);
   const [areas, setAreas] = useState<ApiCityArea[]>([]);
@@ -114,10 +118,11 @@ export default function SearchModal() {
   const reset = () => {
     fireHaptic('select');
     setCity(defaultCity ?? null);
+    setDateRange({ start: null, end: null });
     setTypes([]);
     setAreas([]);
     setSearchFocused(false);
-    setExpanded('type');
+    setExpanded('when');
     setResetKey((k) => k + 1);
   };
 
@@ -128,6 +133,12 @@ export default function SearchModal() {
     : t({ ar: 'اختر مدينة', en: 'Pick a city' });
 
   const handleSearch = () => {
+    // A start with no end = a single-day pick (check-in == check-out); no start
+    // at all = "any dates" (both null → the API returns everything).
+    const checkIn = dateRange.start ? dateKey(dateRange.start) : null;
+    const checkOut = dateRange.end
+      ? dateKey(dateRange.end)
+      : checkIn;
     // The applied-filters store is the single source of truth for the query;
     // a new search resets the advanced filters (price/guests/amenities).
     const filters = {
@@ -139,6 +150,8 @@ export default function SearchModal() {
       priceMin: null,
       priceMax: null,
       guests: null,
+      checkIn,
+      checkOut,
     };
     setAppliedFilters(filters);
     // Remember it locally so the home screen can offer to resume this search.
@@ -192,6 +205,14 @@ export default function SearchModal() {
       })),
     [availableAreas, locale],
   );
+
+  const whenLabel = useMemo(() => {
+    if (dateRange.start && dateRange.end) {
+      return formatDateRange(dateKey(dateRange.start), dateKey(dateRange.end), locale);
+    }
+    if (dateRange.start) return formatBookingDate(dateKey(dateRange.start), locale);
+    return t({ ar: 'أي تاريخ', en: 'Any dates' });
+  }, [dateRange, locale, t]);
 
   const typeLabel = useMemo(() => {
     if (placeTypes.length && types.length === placeTypes.length) return t({ ar: 'كل الأنواع', en: 'All types' });
@@ -260,9 +281,37 @@ export default function SearchModal() {
               onFocusChange={setSearchFocused}
               onConfirm={() => {
                 setSearchFocused(false);
-                setExpanded('type');
+                setExpanded('when');
               }}
             />
+          </ExpandableCard>
+
+          <ExpandableCard
+            label={t({ ar: 'متى ؟', en: 'When?' })}
+            value={whenLabel}
+            expanded={expanded === 'when'}
+            onToggle={() => toggle('when')}>
+            <View style={styles.whenWrap}>
+              <WhenContent
+                range={dateRange}
+                onChange={setDateRange}
+                onConfirm={() => setExpanded('type')}
+                unavailableDates={null}
+              />
+              <PressableScale
+                onPress={() => {
+                  setDateRange({ start: null, end: null });
+                  setExpanded('type');
+                }}
+                scaleTo={0.97}
+                haptic="select"
+                style={styles.skipBtn}>
+                <ThemedText
+                  style={[styles.skipText, { fontFamily: fontFamilyFor('bold', locale) }]}>
+                  {t({ ar: 'تخطّي', en: 'Skip' })}
+                </ThemedText>
+              </PressableScale>
+            </View>
           </ExpandableCard>
 
           <ExpandableCard
@@ -366,6 +415,24 @@ const styles = StyleSheet.create({
   cardsCol: {
     flex: 1,
     gap: Spacing[3],
+  },
+
+  whenWrap: {
+    flex: 1,
+    gap: Spacing[3],
+  },
+  skipBtn: {
+    height: 48,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    backgroundColor: '#F4F4F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipText: {
+    fontSize: 15,
+    lineHeight: 20,
+    color: Colors.light.text,
   },
 
   footer: {

@@ -1,3 +1,5 @@
+import type { WeekDay } from '@/lib/api';
+
 export type Locale = 'ar' | 'en';
 
 export type Localized<T> = { ar: T; en: T };
@@ -34,6 +36,8 @@ export interface Capacity {
 // The backend returns a single nightly price (SAR) — no separate fees.
 export interface Pricing {
   nightly: number;
+  // Effective price for each weekday, in halalas (same scale as `nightly`).
+  perDay: Record<WeekDay, number>;
 }
 
 export interface Rating {

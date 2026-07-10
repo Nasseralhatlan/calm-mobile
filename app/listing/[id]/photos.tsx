@@ -5,6 +5,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+    ActivityIndicator,
     Dimensions,
     ScrollView,
     StyleSheet,
@@ -25,6 +26,7 @@ import { PressableScale } from "@/components/pressable-scale";
 import { ThemedText } from "@/components/themed-text";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Colors, Radius, Spacing, fontFamilyFor } from "@/constants/theme";
+import { useHostPreview } from "@/data/host-preview";
 import { useLikes } from "@/data/likes";
 import { setPhotoViewer, type PhotoViewerItem } from "@/data/photo-viewer";
 import { addPlaceInterest } from "@/data/place-interest";
@@ -119,10 +121,13 @@ interface RoomGroup {
 }
 
 export default function ListingPhotosScreen() {
-    const { id, section } = useLocalSearchParams<{
+    const { id, section, preview } = useLocalSearchParams<{
         id: string;
         section?: string;
+        // "1" = host previewing their own (possibly unpublished) listing.
+        preview?: string;
     }>();
+    const isPreview = preview === "1";
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const t = useT();
@@ -130,7 +135,11 @@ export default function ListingPhotosScreen() {
     const isRTL = locale === "ar";
     const { isLiked, toggle } = useLikes();
 
-    const { listing, apiDetail } = useListingForId(id);
+    // In preview mode the gallery is fed the host's editable place (works before
+    // publishing); otherwise the public listing. Both hooks run; pick by flag.
+    const normal = useListingForId(isPreview ? undefined : id);
+    const hostPreview = useHostPreview(isPreview ? id : undefined);
+    const { listing, apiDetail } = isPreview ? hostPreview : normal;
     const liked = listing ? isLiked(listing.id, listing.isLiked) : false;
 
     const flashRef = useRef<FlashListRef<GalleryRow>>(null);
@@ -289,12 +298,16 @@ export default function ListingPhotosScreen() {
         return (
             <View style={styles.notFound}>
                 <Stack.Screen options={{ headerShown: false }} />
-                <ThemedText variant="heading">
-                    {t({
-                        ar: "لم يتم العثور على الصور",
-                        en: "Photos not found",
-                    })}
-                </ThemedText>
+                {isPreview && hostPreview.loading ? (
+                    <ActivityIndicator color={Colors.light.coral} />
+                ) : (
+                    <ThemedText variant="heading">
+                        {t({
+                            ar: "لم يتم العثور على الصور",
+                            en: "Photos not found",
+                        })}
+                    </ThemedText>
+                )}
             </View>
         );
     }
@@ -483,37 +496,41 @@ export default function ListingPhotosScreen() {
                             {t({ ar: "جولة بالصور", en: "Photo tour" })}
                         </ThemedText>
                     </View>
-                    <View style={styles.topActions}>
-                        <PressableScale
-                            onPress={() =>
-                                sharePlace(listing.id, t(listing.title))
-                            }
-                            scaleTo={0.88}
-                            style={styles.iconBtn}
-                        >
-                            <ShareIcon
-                                size={18}
-                                stroke={Colors.light.text}
-                                strokeWidth={2.2}
-                            />
-                        </PressableScale>
-                        <PressableScale
-                            onPress={handleLike}
-                            scaleTo={0.88}
-                            style={styles.iconBtn}
-                        >
-                            <HeartIcon
-                                size={20}
-                                stroke={
-                                    liked
-                                        ? Colors.light.coral
-                                        : Colors.light.text
+                    {isPreview ? (
+                        <View style={styles.iconBtn} />
+                    ) : (
+                        <View style={styles.topActions}>
+                            <PressableScale
+                                onPress={() =>
+                                    sharePlace(listing.id, t(listing.title))
                                 }
-                                fill={liked ? Colors.light.coral : "none"}
-                                strokeWidth={1.8}
-                            />
-                        </PressableScale>
-                    </View>
+                                scaleTo={0.88}
+                                style={styles.iconBtn}
+                            >
+                                <ShareIcon
+                                    size={18}
+                                    stroke={Colors.light.text}
+                                    strokeWidth={2.2}
+                                />
+                            </PressableScale>
+                            <PressableScale
+                                onPress={handleLike}
+                                scaleTo={0.88}
+                                style={styles.iconBtn}
+                            >
+                                <HeartIcon
+                                    size={20}
+                                    stroke={
+                                        liked
+                                            ? Colors.light.coral
+                                            : Colors.light.text
+                                    }
+                                    fill={liked ? Colors.light.coral : "none"}
+                                    strokeWidth={1.8}
+                                />
+                            </PressableScale>
+                        </View>
+                    )}
                 </View>
 
                 <Animated.View style={[styles.navWrap, navAnim]}>

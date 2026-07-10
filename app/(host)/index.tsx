@@ -1,72 +1,65 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HostBookingCard } from '@/components/host/host-booking-card';
 import { HostHeader, HOST_HEADER_HEIGHT } from '@/components/host/host-header';
+import { IbanReminder } from '@/components/host/iban-reminder';
 import { PressableScale } from '@/components/pressable-scale';
 import { SkeletonBlock } from '@/components/skeleton-block';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, fontFamilyFor } from '@/constants/theme';
 import { useAuthState } from '@/data/auth-state';
 import {
-  getHostBookings,
-  getHostEarnings,
-  getHostListings,
-  type ApiHostBookingItem,
-  type ApiHostEarnings,
+  getHostBookingHighlights,
+  type ApiHostBookingHighlights,
 } from '@/lib/api';
-import { dateKey, riyadhToday } from '@/lib/date-key';
-import { formatSar } from '@/lib/format';
+import { bookingPhase } from '@/lib/booking-time';
 import { useLocale, useT } from '@/lib/i18n';
 
-type HomeFilter = 'today' | 'upcoming';
+type HomeFilter = 'ongoing' | 'today' | 'upcoming';
 
-const TEXT_PRIMARY = '#000000';
 const TEXT_SECONDARY = '#6B7280';
-
-interface Dashboard {
-  earnings: ApiHostEarnings;
-  recent: ApiHostBookingItem[];
-  bookingsTotal: number;
-  listingsTotal: number;
-}
 
 export default function HostHome() {
   const t = useT();
   const { locale } = useLocale();
   const { user, token } = useAuthState();
-  const router = useRouter();
-  const isRTL = locale === 'ar';
-  const align = 'left' as const;
-  const wd = isRTL ? ('rtl' as const) : ('ltr' as const);
   const insets = useSafeAreaInsets();
-  const headerHeight = insets.top + HOST_HEADER_HEIGHT;
+  // HOST_HEADER_HEIGHT is sized for a title-only header; this screen's header
+  // also has a subtitle, so add its row height (~Spacing[5]) to the clearance.
+  const headerHeight = insets.top + HOST_HEADER_HEIGHT + Spacing[5];
 
-  const [data, setData] = useState<Dashboard | null>(null);
+  const [data, setData] = useState<ApiHostBookingHighlights | null>(null);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<HomeFilter>('today');
+  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<HomeFilter>('ongoing');
   const loadedOnce = useRef(false);
+
+  const onRefresh = useCallback(async () => {
+    if (!token) return;
+    setRefreshing(true);
+    try {
+      setData(await getHostBookingHighlights());
+      loadedOnce.current = true;
+    } catch {
+      // keep the current data on a failed refresh
+    } finally {
+      setRefreshing(false);
+    }
+  }, [token]);
 
   useFocusEffect(
     useCallback(() => {
       if (!token) return;
       let active = true;
       if (!loadedOnce.current) setLoading(true);
-      Promise.all([
-        getHostEarnings(),
-        getHostBookings({ page: 1, per_page: 50 }),
-        getHostListings({ page: 1, per_page: 1 }),
-      ])
-        .then(([earnings, bookings, listings]) => {
+      // Server pre-splits confirmed bookings into ongoing / today / upcoming.
+      getHostBookingHighlights()
+        .then((res) => {
           if (!active) return;
-          setData({
-            earnings,
-            recent: bookings.items,
-            bookingsTotal: bookings.pagination.total,
-            listingsTotal: listings.pagination.total,
-          });
+          setData(res);
           loadedOnce.current = true;
         })
         .catch(() => {})
@@ -84,14 +77,44 @@ export default function HostHome() {
     ? t({ ar: `مرحباً ${firstName}`, en: `Hi ${firstName}` })
     : t({ ar: 'لوحة التحكم', en: 'Dashboard' });
 
-  const todayKey = dateKey(riyadhToday());
-  const recent = (data?.recent ?? []).filter((b) =>
-    filter === 'today'
-      ? b.start_date <= todayKey && b.end_date >= todayKey
-      : b.start_date > todayKey,
-  );
+  // The server buckets by date, so a booking that checks in *today* stays in
+  // "today" all day. But once its check-in time has passed it's live — promote
+  // it to "ongoing" so the chip matches the card's phase pill (bookingPhase).
+  const { buckets, counts } = useMemo(() => {
+    if (!data) {
+      return {
+        buckets: { ongoing: [], today: [], upcoming: [] },
+        counts: { ongoing: 0, today: 0, upcoming: 0 },
+      } as const;
+    }
+    const nowOngoing = data.today.filter((b) => bookingPhase(b) === 'ongoing');
+    const stillToday = data.today.filter((b) => bookingPhase(b) !== 'ongoing');
+    const b = {
+      ongoing: [...data.ongoing, ...nowOngoing],
+      today: stillToday,
+      upcoming: data.upcoming,
+    };
+    return {
+      buckets: b,
+      counts: {
+        ongoing: b.ongoing.length,
+        today: b.today.length,
+        upcoming: b.upcoming.length,
+      },
+    };
+  }, [data]);
 
-  const Chip = ({ value, label }: { value: HomeFilter; label: string }) => {
+  const recent = buckets[filter];
+
+  const Chip = ({
+    value,
+    label,
+    count,
+  }: {
+    value: HomeFilter;
+    label: string;
+    count?: number;
+  }) => {
     const active = filter === value;
     return (
       <PressableScale
@@ -105,99 +128,66 @@ export default function HostHome() {
             { fontFamily: fontFamilyFor(active ? 'bold' : 'medium', locale) },
           ]}>
           {label}
+          {count != null && count > 0 ? `  ${count}` : ''}
         </ThemedText>
       </PressableScale>
     );
   };
 
-  const Tile = ({ value, label, onPress }: { value: string; label: string; onPress: () => void }) => (
-    <PressableScale scaleTo={0.97} haptic="select" onPress={onPress} style={styles.tile}>
-      <ThemedText style={[styles.tileValue, { fontFamily: fontFamilyFor('bold', locale), textAlign: align }]}>
-        {value}
-      </ThemedText>
-      <ThemedText
-        style={[styles.tileLabel, { fontFamily: fontFamilyFor('regular', locale), textAlign: align, writingDirection: wd }]}>
-        {label}
-      </ThemedText>
-    </PressableScale>
-  );
-
   return (
     <View style={styles.container}>
       <HostHeader title={greeting} subtitle={t({ ar: 'لوحة تحكم المضيف', en: 'Host dashboard' })} />
 
+      {/* Filter chips pinned below the header — stay put while the list scrolls. */}
+      <View style={[styles.chipsBar, { paddingTop: headerHeight + Spacing[2] }]}>
+        <View style={styles.chipsRow}>
+          <Chip value="ongoing" label={t({ ar: 'جارية', en: 'Ongoing' })} count={counts.ongoing} />
+          <Chip value="today" label={t({ ar: 'اليوم', en: 'Today' })} count={counts.today} />
+          <Chip value="upcoming" label={t({ ar: 'القادمة', en: 'Upcoming' })} count={counts.upcoming} />
+        </View>
+      </View>
+
       <ScrollView
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.light.coral}
+            colors={[Colors.light.coral]}
+          />
+        }
         contentContainerStyle={[
           styles.scroll,
-          { paddingTop: headerHeight + Spacing[4], paddingBottom: insets.bottom + Spacing[16] },
+          {
+            flexGrow: 1,
+            paddingBottom: insets.bottom + Spacing[16],
+          },
         ]}>
+        <IbanReminder style={{ marginBottom: Spacing[3] }} />
         {loading ? (
-          <>
-            <SkeletonBlock style={styles.heroSkel} />
-            <View style={styles.row}>
-              <SkeletonBlock style={styles.tileSkel} />
-              <SkeletonBlock style={styles.tileSkel} />
-            </View>
-          </>
+          <View style={{ gap: Spacing[3] }}>
+            <SkeletonBlock style={styles.bookingSkel} />
+            <SkeletonBlock style={styles.bookingSkel} />
+            <SkeletonBlock style={styles.bookingSkel} />
+          </View>
+        ) : recent.length > 0 ? (
+          <View style={{ gap: Spacing[3] }}>
+            {recent.map((b) => (
+              <HostBookingCard key={b.id} booking={b} />
+            ))}
+          </View>
         ) : (
-          <>
-            {/* Earnings hero → Finance */}
-            <PressableScale
-              scaleTo={0.98}
-              haptic="select"
-              onPress={() => router.navigate('/(host)/finance')}
-              style={styles.hero}>
-              <ThemedText
-                style={[styles.heroLabel, { fontFamily: fontFamilyFor('medium', locale), textAlign: align, writingDirection: wd }]}>
-                {t({ ar: 'إجمالي الأرباح', en: 'Total earnings' })}
-              </ThemedText>
-              <ThemedText style={[styles.heroValue, { fontFamily: fontFamilyFor('bold', locale), textAlign: align }]}>
-                {formatSar(data?.earnings.total ?? 0)}
-              </ThemedText>
-              <ThemedText
-                style={[styles.heroSub, { fontFamily: fontFamilyFor('regular', locale), textAlign: align, writingDirection: wd }]}>
-                {t({
-                  ar: `${formatSar(data?.earnings.not_paid ?? 0)} قيد الدفع`,
-                  en: `${formatSar(data?.earnings.not_paid ?? 0)} pending payout`,
-                })}
-              </ThemedText>
-            </PressableScale>
-
-            <View style={styles.row}>
-              <Tile
-                value={String(data?.listingsTotal ?? 0)}
-                label={t({ ar: 'عقاراتي', en: 'Listings' })}
-                onPress={() => router.navigate('/(host)/listings')}
-              />
-              <Tile
-                value={String(data?.bookingsTotal ?? 0)}
-                label={t({ ar: 'الحجوزات', en: 'Bookings' })}
-                onPress={() => router.navigate('/(host)/bookings')}
-              />
-            </View>
-
-            {/* Bookings, filtered by Today / Upcoming */}
-            <View style={[styles.chipsRow, { flexDirection: 'row' }]}>
-              <Chip value="today" label={t({ ar: 'اليوم', en: 'Today' })} />
-              <Chip value="upcoming" label={t({ ar: 'القادمة', en: 'Upcoming' })} />
-            </View>
-
-            {recent.length > 0 ? (
-              <View style={{ gap: Spacing[3] }}>
-                {recent.map((b) => (
-                  <HostBookingCard key={b.id} booking={b} />
-                ))}
-              </View>
-            ) : (
-              <ThemedText
-                style={[styles.emptyBody, { fontFamily: fontFamilyFor('regular', locale), textAlign: 'center' }]}>
-                {filter === 'today'
-                  ? t({ ar: 'لا حجوزات اليوم.', en: 'No bookings today.' })
-                  : t({ ar: 'لا حجوزات قادمة.', en: 'No upcoming bookings.' })}
-              </ThemedText>
-            )}
-          </>
+          <View style={styles.emptyWrap}>
+            <ThemedText
+              style={[styles.emptyBody, { fontFamily: fontFamilyFor('regular', locale), textAlign: 'center' }]}>
+              {filter === 'ongoing'
+                ? t({ ar: 'لا حجوزات جارية حالياً.', en: 'No ongoing bookings.' })
+                : filter === 'today'
+                  ? t({ ar: 'لا حجوزات تبدأ اليوم.', en: 'No bookings starting today.' })
+                  : t({ ar: 'لا حجوزات قادمة هذا الأسبوع.', en: 'No upcoming bookings this week.' })}
+            </ThemedText>
+          </View>
         )}
       </ScrollView>
     </View>
@@ -206,39 +196,20 @@ export default function HostHome() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.light.background },
-  scroll: { paddingHorizontal: Spacing[5], gap: Spacing[4] },
+  scroll: { paddingHorizontal: Spacing[5], paddingTop: Spacing[3], gap: Spacing[4] },
 
-  hero: {
-    backgroundColor: '#000000',
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    padding: Spacing[5],
-    gap: Spacing[1],
+  chipsBar: {
+    paddingHorizontal: Spacing[5],
+    paddingBottom: Spacing[3],
+    alignItems: 'center',
+    backgroundColor: Colors.light.background,
   },
-  heroLabel: { fontSize: 14, lineHeight: 19, color: 'rgba(255,255,255,0.7)' },
-  heroValue: { fontSize: 32, lineHeight: 40, color: '#FFFFFF' },
-  heroSub: { fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
-
-  row: { flexDirection: 'row', gap: Spacing[3] },
-  tile: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: 0.5,
-    borderColor: '#F0F0F0',
-    padding: Spacing[4],
-    gap: Spacing[1],
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.06,
-    shadowRadius: 18,
-    elevation: 3,
+  chipsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: Spacing[2],
   },
-  tileValue: { fontSize: 24, lineHeight: 30, color: TEXT_PRIMARY },
-  tileLabel: { fontSize: 13, lineHeight: 18, color: TEXT_SECONDARY },
-
-  chipsRow: { alignItems: 'center', gap: Spacing[2], marginTop: Spacing[2] },
   chip: {
     paddingHorizontal: Spacing[4],
     paddingVertical: Spacing[2],
@@ -248,8 +219,8 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: '#000000' },
   chipText: { fontSize: 13, lineHeight: 18, color: TEXT_SECONDARY },
   chipTextActive: { fontSize: 13, lineHeight: 18, color: '#FFFFFF' },
+  emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyBody: { fontSize: 14, lineHeight: 21, color: Colors.light.textMuted, paddingVertical: Spacing[4] },
 
-  heroSkel: { height: 132, borderRadius: 24 },
-  tileSkel: { flex: 1, height: 92, borderRadius: 20 },
+  bookingSkel: { height: 96, borderRadius: 20 },
 });

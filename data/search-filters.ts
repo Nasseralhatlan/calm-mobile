@@ -12,6 +12,9 @@ export interface AppliedFilters {
   priceMin: number | null;
   priceMax: number | null;
   guests: number | null;
+  // Chosen stay range (YYYY-MM-DD); both null = "any dates" (unfiltered).
+  checkIn: string | null;
+  checkOut: string | null;
 }
 
 const EMPTY: AppliedFilters = {
@@ -23,6 +26,8 @@ const EMPTY: AppliedFilters = {
   priceMin: null,
   priceMax: null,
   guests: null,
+  checkIn: null,
+  checkOut: null,
 };
 
 let current: AppliedFilters = EMPTY;

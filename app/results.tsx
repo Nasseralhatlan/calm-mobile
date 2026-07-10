@@ -70,6 +70,10 @@ export default function ResultsScreen() {
     }).current;
 
     const city = getAppliedFilters().cityLabel;
+    // Thread the chosen range into each card so it can show a stay total and
+    // prefill the detail/booking flow (re-read on each render — updated after
+    // a fetch, which is when a new search's dates land).
+    const { checkIn: cardCheckIn, checkOut: cardCheckOut } = getAppliedFilters();
 
     const load = useCallback(async (nextPage: number) => {
         const f = getAppliedFilters();
@@ -81,6 +85,8 @@ export default function ResultsScreen() {
         }
         // The API filters by a single area; only narrow when exactly one is picked.
         const cityAreaId = f.areaIds.length === 1 ? f.areaIds[0] : undefined;
+        // Dates narrow to places free for the range; both omitted = "any dates".
+        const bothDates = !!(f.checkIn && f.checkOut);
         const res = await searchPlaces({
             city_id: f.cityId,
             place_type_ids: f.typeIds.length ? f.typeIds : undefined,
@@ -89,6 +95,8 @@ export default function ResultsScreen() {
             price_min: f.priceMin ?? undefined,
             price_max: f.priceMax ?? undefined,
             guests: f.guests ?? undefined,
+            check_in: bothDates ? f.checkIn! : undefined,
+            check_out: bothDates ? f.checkOut! : undefined,
             page: nextPage,
             per_page: PER_PAGE,
         });
@@ -270,7 +278,13 @@ export default function ResultsScreen() {
                     ref={listRef}
                     data={listings}
                     keyExtractor={(l) => l.id}
-                    renderItem={({ item }) => <ListingCard listing={item} />}
+                    renderItem={({ item }) => (
+                        <ListingCard
+                            listing={item}
+                            startDate={cardCheckIn ?? undefined}
+                            endDate={cardCheckOut ?? undefined}
+                        />
+                    )}
                     showsVerticalScrollIndicator={false}
                     onViewableItemsChanged={onViewableItemsChanged}
                     viewabilityConfig={viewabilityConfig}

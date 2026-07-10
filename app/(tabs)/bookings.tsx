@@ -19,6 +19,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { phaseTimeLabel } from "@/components/booking-phase-chip";
+import { LiveDot } from "@/components/live-dot";
 import { PressableScale } from "@/components/pressable-scale";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { ThemedText } from "@/components/themed-text";
@@ -29,6 +31,7 @@ import { getBookingsCache, setBookingsCache } from "@/data/bookings-cache";
 import { invalidatePlaceCaches } from "@/data/caches";
 import { setSelectedBooking } from "@/data/selected-booking";
 import { getBookings, type ApiBookingListItem } from "@/lib/api";
+import { bookingPhase } from "@/lib/booking-time";
 import { dateKey, riyadhToday } from "@/lib/date-key";
 import { formatSar } from "@/lib/format";
 import { pickLang, useLocale, useT } from "@/lib/i18n";
@@ -96,6 +99,14 @@ function countdownLabel(startISO: string, t: (l: Localized) => string): string |
     if (diff === 1) return t({ ar: "غداً", en: "Tomorrow" });
     return t({ ar: `بعد ${diff} يوم`, en: `in ${diff} days` });
 }
+
+// Live-phase pill theming. Ongoing = green (live), Upcoming = blue (scheduled).
+const ONGOING_BG = "#E7F8EE";
+const ONGOING_FG = "#15803D";
+const ONGOING_DOT = "#22C55E";
+const UPCOMING_BG = "#DBEAFE";
+const UPCOMING_FG = "#1D4ED8";
+const UPCOMING_DOT = "#3B82F6";
 
 export default function BookingsScreen() {
     const { locale } = useLocale();
@@ -427,6 +438,7 @@ function BookingRow({
 }) {
     const place = booking.place;
     const status = bookingStatusView(booking.status);
+    const phase = bookingPhase(booking);
     const title = place
         ? pickLang(place.title_ar, place.title_en, place.title)
         : t({ ar: "حجز", en: "Booking" });
@@ -442,8 +454,14 @@ function BookingRow({
         : null;
     const location = [cityName, areaName].filter(Boolean).join(" · ");
     const countdown = countdownLabel(booking.start_date, t);
+    // Check-in/out time, shown on its own line under the labels: upcoming →
+    // check-in time, ongoing → check-out time (next-day checkout shows its date).
+    const phaseTime =
+        phase === "other" ? null : phaseTimeLabel(booking, phase, t, locale);
+    // The day countdown stays inline only for non-live bookings (upcoming shows
+    // it in the blue chip instead).
     const dateLine = `${formatRange(booking.start_date, booking.end_date, locale)}${
-        countdown ? ` · ${countdown}` : ""
+        phase === "other" && countdown ? ` · ${countdown}` : ""
     }`;
 
     return (
@@ -474,15 +492,55 @@ function BookingRow({
                     >
                         {title}
                     </ThemedText>
-                    <View style={[styles.statusChip, { backgroundColor: status.bg }]}>
+                    <View style={styles.statusCol}>
+                    <View style={[styles.statusWrap, { flexDirection: "row" }]}>
+                        <View style={[styles.statusChip, { backgroundColor: status.bg }]}>
+                            <ThemedText
+                                style={[
+                                    styles.statusChipText,
+                                    { color: status.fg, fontFamily: fontFamilyFor("bold", locale) },
+                                ]}
+                            >
+                                {t(status.label)}
+                            </ThemedText>
+                        </View>
+                        {phase === "ongoing" ? (
+                            <View style={[styles.phaseChip, { backgroundColor: ONGOING_BG }]}>
+                                <LiveDot color={ONGOING_DOT} />
+                                <ThemedText
+                                    style={[
+                                        styles.phaseText,
+                                        { color: ONGOING_FG, fontFamily: fontFamilyFor("bold", locale) },
+                                    ]}
+                                >
+                                    {t({ ar: "جارٍ الآن", en: "Ongoing" })}
+                                </ThemedText>
+                            </View>
+                        ) : phase === "upcoming" ? (
+                            <View style={[styles.phaseChip, { backgroundColor: UPCOMING_BG }]}>
+                                <LiveDot color={UPCOMING_DOT} pulse={false} />
+                                <ThemedText
+                                    style={[
+                                        styles.phaseText,
+                                        { color: UPCOMING_FG, fontFamily: fontFamilyFor("bold", locale) },
+                                    ]}
+                                >
+                                    {countdown ?? t({ ar: "قادم", en: "Soon" })}
+                                </ThemedText>
+                            </View>
+                        ) : null}
+                    </View>
+                    {phaseTime ? (
                         <ThemedText
+                            numberOfLines={1}
                             style={[
-                                styles.statusChipText,
-                                { color: status.fg, fontFamily: fontFamilyFor("bold", locale) },
+                                styles.phaseTime,
+                                { fontFamily: fontFamilyFor("medium", locale) },
                             ]}
                         >
-                            {t(status.label)}
+                            {phaseTime}
                         </ThemedText>
+                    ) : null}
                     </View>
                 </View>
 
@@ -603,8 +661,10 @@ const styles = StyleSheet.create({
         backgroundColor: "#F3F4F6",
     },
     body: { flex: 1, gap: Spacing[1] + 2, paddingVertical: 2 },
-    topRow: { alignItems: "center", gap: Spacing[2] },
+    topRow: { alignItems: "flex-start", gap: Spacing[2] },
     cardTitle: { flex: 1, fontSize: 15, lineHeight: 20, color: TEXT_PRIMARY },
+    statusCol: { alignItems: "flex-end", gap: 3 },
+    phaseTime: { fontSize: 11, lineHeight: 15, color: TEXT_SECONDARY },
     cardMeta: { fontSize: 12, lineHeight: 16, color: TEXT_SECONDARY },
     bottomRow: {
         marginTop: Spacing[1],
@@ -614,8 +674,18 @@ const styles = StyleSheet.create({
     },
     dateText: { flex: 1, fontSize: 12, lineHeight: 16, color: TEXT_PRIMARY },
     price: { fontSize: 15, lineHeight: 20, color: TEXT_PRIMARY },
+    statusWrap: { alignItems: "center", gap: 6 },
     statusChip: { paddingHorizontal: Spacing[2] + 2, paddingVertical: 3, borderRadius: 999 },
     statusChipText: { fontSize: 10, lineHeight: 13 },
+    phaseChip: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: Spacing[2] + 2,
+        paddingVertical: 3,
+        borderRadius: 999,
+    },
+    phaseText: { fontSize: 10, lineHeight: 13 },
 
     skelBlock: { backgroundColor: "#E5E7EB" },
     skelLine: { height: 12, borderRadius: 4, backgroundColor: "#E5E7EB" },

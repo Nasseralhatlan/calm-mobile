@@ -1,6 +1,11 @@
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import {
+    Stack,
+    useFocusEffect,
+    useLocalSearchParams,
+    useRouter,
+} from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
     Fragment,
@@ -9,8 +14,15 @@ import {
     useMemo,
     useRef,
     useState,
+    type ComponentRef,
 } from "react";
-import { Dimensions, ScrollView, StyleSheet, View } from "react-native";
+import {
+    ActivityIndicator,
+    Dimensions,
+    ScrollView,
+    StyleSheet,
+    View,
+} from "react-native";
 import Animated, {
     Extrapolation,
     interpolate,
@@ -27,6 +39,7 @@ import {
 import { AmenityIcon } from "@/components/amenity-icon";
 import { FloatingCircleButton } from "@/components/floating-circle-button";
 import { HeroCarousel } from "@/components/hero-carousel";
+import { HostPlaceActionBar } from "@/components/host/host-place-action-bar";
 import { HeartIcon } from "@/components/icons/heart-icon";
 import { ShareIcon } from "@/components/icons/share-icon";
 import { StarIcon } from "@/components/icons/star-icon";
@@ -38,16 +51,21 @@ import { ThemedText } from "@/components/themed-text";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Colors, Radius, Spacing, fontFamilyFor } from "@/constants/theme";
 import { AMENITIES } from "@/data/amenities";
+import { hostPlaceStatusBadge } from "@/data/host-place-actions";
+import { useHostPreview } from "@/data/host-preview";
 import { useLikes } from "@/data/likes";
 import { addPlaceInterest, seedPlace } from "@/data/place-interest";
+import { fetchQuote } from "@/data/quote";
 import {
     fetchUnavailableDates,
     getCachedUnavailableDates,
 } from "@/data/unavailable-dates-cache";
 import { useListingForId } from "@/hooks/use-listing-for-id";
+import type { ApiQuote, WeekDay } from "@/lib/api";
 import { rangeHasBlockedDay } from "@/lib/date-key";
-import { formatTime12 } from "@/lib/format";
+import { formatPriceSR, formatTime12 } from "@/lib/format";
 import { useLocale, useT } from "@/lib/i18n";
+import { hasDayPriceVariation } from "@/lib/pricing";
 import { sharePlace } from "@/lib/share";
 
 const { width: SCREEN_W } = Dimensions.get("window");
@@ -64,6 +82,17 @@ const DESC_SHOW_MORE_THRESHOLD = 220;
 // peeks in; snaps one comment at a time.
 const REVIEW_ITEM_W = Math.round(SCREEN_W * 0.7);
 
+// Weekday rows for the "Days pricing" section (Fri/Sat = Saudi weekend).
+const WEEKDAY_ROWS: { key: WeekDay; ar: string; en: string; weekend?: boolean }[] = [
+    { key: "sunday", ar: "الأحد", en: "Sunday" },
+    { key: "monday", ar: "الإثنين", en: "Monday" },
+    { key: "tuesday", ar: "الثلاثاء", en: "Tuesday" },
+    { key: "wednesday", ar: "الأربعاء", en: "Wednesday" },
+    { key: "thursday", ar: "الخميس", en: "Thursday" },
+    { key: "friday", ar: "الجمعة", en: "Friday", weekend: true },
+    { key: "saturday", ar: "السبت", en: "Saturday", weekend: true },
+];
+
 // Month + year for a review's date — always English.
 function formatReviewDate(iso: string): string {
     try {
@@ -76,20 +105,15 @@ function formatReviewDate(iso: string): string {
     }
 }
 
-type SectionKey =
-    | "description"
-    | "facilities"
-    | "features"
-    | "location"
-    | "reviews"
-    | "rules";
-
 export default function ListingDetailScreen() {
-    const { id, startDate, endDate } = useLocalSearchParams<{
+    const { id, startDate, endDate, preview } = useLocalSearchParams<{
         id: string;
         startDate?: string;
         endDate?: string;
+        // "1" = host previewing their own (possibly unpublished) listing.
+        preview?: string;
     }>();
+    const isPreview = preview === "1";
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { locale } = useLocale();
@@ -98,7 +122,40 @@ export default function ListingDetailScreen() {
     const { isLiked, toggle } = useLikes();
 
     // Hybrid data source: fixture → cached API → background detail fetch.
-    const { listing, apiDetail } = useListingForId(id);
+    // In host-preview mode the same screen is fed the host's editable place
+    // (works before publishing) — both hooks run; we pick by the preview flag.
+    const normal = useListingForId(isPreview ? undefined : id);
+    const hostPreview = useHostPreview(isPreview ? id : undefined);
+    const { listing, apiDetail } = isPreview ? hostPreview : normal;
+
+    // Preview: refresh when returning from the manage modal (a status/edit may
+    // have changed), and bail back to the list if the place was just deleted
+    // (its fetch now 404s). `hadData` avoids auto-backing on a first-load error.
+    const {
+        reload: reloadPreview,
+        error: previewError,
+        apiDetail: previewApiDetail,
+        resource: previewResource,
+    } = hostPreview;
+    // Status chip shown in the header (top corner, where share/like sit).
+    const previewBadge =
+        isPreview && previewResource
+            ? hostPlaceStatusBadge(previewResource)
+            : null;
+    const previewHadData = useRef(false);
+    useEffect(() => {
+        if (isPreview && previewApiDetail) previewHadData.current = true;
+    }, [isPreview, previewApiDetail]);
+    useFocusEffect(
+        useCallback(() => {
+            if (isPreview && previewHadData.current) reloadPreview();
+        }, [isPreview, reloadPreview]),
+    );
+    useEffect(() => {
+        if (isPreview && previewError && previewHadData.current) {
+            router.back();
+        }
+    }, [isPreview, previewError, router]);
 
     // Warm only the first few photos so the hero is instant; the rest load
     // lazily as the user swipes (avoids decoding a whole 100-photo place upfront).
@@ -164,6 +221,39 @@ export default function ListingDetailScreen() {
     const scrollY = useSharedValue(0);
     const [statusStyle, setStatusStyle] = useState<"light" | "dark">("light");
     const [reserving, setReserving] = useState(false);
+
+    // Pricing display: with a chosen range show the server quote's pre-tax stay
+    // total; otherwise, if the place's weekdays vary, offer a "Days pricing"
+    // section + a note that scrolls to it.
+    const hasDates = !!(startDate && endDate);
+    const varies = !!listing && hasDayPriceVariation(listing.pricing.perDay);
+    const [quote, setQuote] = useState<ApiQuote | null>(null);
+    useEffect(() => {
+        if (!id || !startDate || !endDate) {
+            setQuote(null);
+            return;
+        }
+        let cancelled = false;
+        fetchQuote(id, startDate, endDate)
+            .then((q) => {
+                if (!cancelled) setQuote(q);
+            })
+            .catch(() => {
+                if (!cancelled) setQuote(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [id, startDate, endDate]);
+
+    const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+    const daysPricingY = useRef(0);
+    const scrollToDaysPricing = () => {
+        scrollRef.current?.scrollTo({
+            y: Math.max(0, daysPricingY.current - (insets.top + 52)),
+            animated: true,
+        });
+    };
 
     const STICKY_FADE_END = HERO_HEIGHT - CARD_OVERLAP - 20;
     const STICKY_FADE_START = STICKY_FADE_END - 80;
@@ -315,21 +405,31 @@ export default function ListingDetailScreen() {
         return (
             <SafeAreaView style={styles.notFound}>
                 <Stack.Screen options={{ headerShown: false }} />
-                <ThemedText variant="heading">
-                    {t({
-                        ar: "لم يتم العثور على المكان",
-                        en: "Listing not found",
-                    })}
-                </ThemedText>
+                {isPreview && hostPreview.loading ? (
+                    <ActivityIndicator color={Colors.light.coral} />
+                ) : (
+                    <ThemedText variant="heading">
+                        {t({
+                            ar: "لم يتم العثور على المكان",
+                            en: "Listing not found",
+                        })}
+                    </ThemedText>
+                )}
             </SafeAreaView>
         );
     }
 
     const goToPhotos = (section?: string) => {
-        addPlaceInterest(listing.id, "viewall", 10);
+        // Draft/unpublished previews load via the host endpoint, not the public
+        // one — forward the flag so the gallery can fetch it (else "not found").
+        if (!isPreview) addPlaceInterest(listing.id, "viewall", 10);
         router.push({
             pathname: "/listing/[id]/photos",
-            params: section ? { id: listing.id, section } : { id: listing.id },
+            params: {
+                id: listing.id,
+                ...(section ? { section } : {}),
+                ...(isPreview ? { preview: "1" } : {}),
+            },
         });
     };
 
@@ -390,6 +490,7 @@ export default function ListingDetailScreen() {
             <StatusBar style={statusStyle} animated />
 
             <Animated.ScrollView
+                ref={scrollRef}
                 onScroll={onScroll}
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
@@ -789,6 +890,66 @@ export default function ListingDetailScreen() {
                 ) : null}
 
                 {/* Location section hidden — re-enable once API ships real coordinates. */}
+
+                {/* Days pricing — shown whenever the weekdays vary (with or
+                    without chosen dates, so the per-day rates are always visible) */}
+                {varies ? (
+                    <View
+                        style={styles.section}
+                        onLayout={(e) => {
+                            daysPricingY.current = e.nativeEvent.layout.y;
+                        }}
+                    >
+                        <ThemedText
+                            style={[
+                                styles.sectionTitle,
+                                {
+                                    fontFamily: fontFamilyFor("bold", locale),
+                                    textAlign: "left",
+                                    writingDirection: isRTL ? "rtl" : "ltr",
+                                },
+                            ]}
+                        >
+                            {t({ ar: "أسعار الأيام", en: "Days pricing" })}
+                        </ThemedText>
+                        <View style={styles.daysList}>
+                            {WEEKDAY_ROWS.map((d) => (
+                                <View key={d.key} style={styles.dayRow}>
+                                    <ThemedText
+                                        style={[
+                                            styles.dayLabel,
+                                            d.weekend && styles.dayLabelWeekend,
+                                            {
+                                                fontFamily: fontFamilyFor(
+                                                    d.weekend ? "bold" : "medium",
+                                                    locale,
+                                                ),
+                                                textAlign: "left",
+                                                writingDirection: isRTL ? "rtl" : "ltr",
+                                            },
+                                        ]}
+                                    >
+                                        {t({ ar: d.ar, en: d.en })}
+                                    </ThemedText>
+                                    <ThemedText
+                                        style={[
+                                            styles.dayPrice,
+                                            d.weekend && styles.dayLabelWeekend,
+                                            {
+                                                fontFamily: fontFamilyFor(
+                                                    d.weekend ? "bold" : "medium",
+                                                    locale,
+                                                ),
+                                            },
+                                        ]}
+                                    >
+                                        {formatPriceSR(listing.pricing.perDay[d.key])}
+                                    </ThemedText>
+                                </View>
+                            ))}
+                        </View>
+                    </View>
+                ) : null}
 
                 {/* Check-in / check-out times */}
                 {listing.checkInTime || listing.checkOutTime ? (
@@ -1238,7 +1399,9 @@ export default function ListingDetailScreen() {
                 </View>
             </Animated.View>
 
-            {/* Floating top buttons */}
+            {/* Floating top buttons — the back button shows in both modes (host
+                preview uses the same one as the customer page); share/like are
+                customer-only. */}
             <View
                 style={[styles.topBarLayer, { paddingTop: insets.top }]}
                 pointerEvents="box-none"
@@ -1255,36 +1418,80 @@ export default function ListingDetailScreen() {
                         />
                     </FloatingCircleButton>
                     <View style={{ flex: 1 }} />
-                    <FloatingCircleButton
-                        onPress={() => {
-                            addPlaceInterest(listing.id, "share", 8);
-                            sharePlace(listing.id, t(listing.title));
-                        }}
-                    >
-                        <ShareIcon
-                            size={18}
-                            stroke={Colors.light.text}
-                            strokeWidth={2.2}
-                        />
-                    </FloatingCircleButton>
-                    <View style={{ width: Spacing[2] }} />
-                    <FloatingCircleButton onPress={handleLike}>
-                        <HeartIcon
-                            size={20}
-                            stroke={
-                                liked ? Colors.light.coral : Colors.light.text
-                            }
-                            fill={liked ? Colors.light.coral : "none"}
-                            strokeWidth={1.8}
-                        />
-                    </FloatingCircleButton>
+                    {!isPreview ? (
+                        <>
+                            <FloatingCircleButton
+                                onPress={() => {
+                                    addPlaceInterest(listing.id, "share", 8);
+                                    sharePlace(listing.id, t(listing.title));
+                                }}
+                            >
+                                <ShareIcon
+                                    size={18}
+                                    stroke={Colors.light.text}
+                                    strokeWidth={2.2}
+                                />
+                            </FloatingCircleButton>
+                            <View style={{ width: Spacing[2] }} />
+                            <FloatingCircleButton onPress={handleLike}>
+                                <HeartIcon
+                                    size={20}
+                                    stroke={
+                                        liked
+                                            ? Colors.light.coral
+                                            : Colors.light.text
+                                    }
+                                    fill={liked ? Colors.light.coral : "none"}
+                                    strokeWidth={1.8}
+                                />
+                            </FloatingCircleButton>
+                        </>
+                    ) : previewBadge ? (
+                        <View
+                            style={[
+                                styles.headerStatus,
+                                { backgroundColor: previewBadge.bg },
+                            ]}
+                        >
+                            <ThemedText
+                                style={[
+                                    styles.headerStatusText,
+                                    {
+                                        color: previewBadge.fg,
+                                        fontFamily: fontFamilyFor("bold", locale),
+                                    },
+                                ]}
+                            >
+                                {t(previewBadge.label)}
+                            </ThemedText>
+                        </View>
+                    ) : null}
                 </View>
             </View>
 
+            {/* Host preview: floating status (top) + Actions (bottom) overlay */}
+            {isPreview && hostPreview.resource ? (
+                <HostPlaceActionBar
+                    place={{
+                        id: hostPreview.resource.id,
+                        review_status: hostPreview.resource.review_status,
+                        status: hostPreview.resource.status,
+                        title: t(listing.title),
+                    }}
+                    cover={hostPreview.apiDetail?.cover_photo_url}
+                />
+            ) : null}
+
+            {/* Price bar. In preview it's shown for fidelity but Reserve is a
+                no-op — the host just sees the customer's price presentation. */}
             <ReserveBar
                 halalas={listing.pricing.nightly}
-                loading={reserving}
-                onReserve={handleReserve}
+                loading={isPreview ? false : reserving}
+                onReserve={isPreview ? () => {} : handleReserve}
+                stayTotalSar={hasDates ? (quote?.pricing.subtotal ?? null) : null}
+                stayDays={hasDates ? (quote?.days ?? null) : null}
+                showWeekendNote={!hasDates && varies}
+                onPriceNotePress={scrollToDaysPricing}
             />
         </View>
     );
@@ -1393,6 +1600,21 @@ const styles = StyleSheet.create({
         paddingTop: Spacing[3],
         paddingBottom: Spacing[3],
     },
+    // Host-preview status chip — sits where share/like are (opposite the back
+    // button), shadowed to float over the hero.
+    headerStatus: {
+        height: 38,
+        paddingHorizontal: Spacing[4],
+        borderRadius: 19,
+        alignItems: "center",
+        justifyContent: "center",
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 10,
+        elevation: 3,
+    },
+    headerStatusText: { fontSize: 13, lineHeight: 17 },
 
     section: {
         paddingHorizontal: Spacing[5],
@@ -1409,6 +1631,27 @@ const styles = StyleSheet.create({
     body: {
         fontSize: 14,
         lineHeight: 24,
+        color: TEXT_PRIMARY,
+    },
+
+    daysList: { gap: Spacing[1] },
+    dayRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingVertical: Spacing[2],
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: DIVIDER_COLOR,
+    },
+    dayLabel: {
+        fontSize: 15,
+        lineHeight: 20,
+        color: TEXT_PRIMARY,
+    },
+    dayLabelWeekend: { color: Colors.light.coral },
+    dayPrice: {
+        fontSize: 15,
+        lineHeight: 20,
         color: TEXT_PRIMARY,
     },
 

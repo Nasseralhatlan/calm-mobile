@@ -11,8 +11,6 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-const AnimatedGHScrollView = Animated.createAnimatedComponent(GHScrollView);
-
 import { LikeButton } from '@/components/like-button';
 import { PressableScale } from '@/components/pressable-scale';
 import { SuperhostBadge } from '@/components/superhost-badge';
@@ -23,6 +21,9 @@ import { useLikes } from '@/data/likes';
 import type { Listing } from '@/data/types';
 import { formatPriceSR } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
+import { stayTotalHalalas } from '@/lib/pricing';
+
+const AnimatedGHScrollView = Animated.createAnimatedComponent(GHScrollView);
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const DEFAULT_CARD_WIDTH = SCREEN_W - Spacing[5] * 2;
@@ -50,6 +51,13 @@ function ListingCardBase({ listing, startDate, endDate }: ListingCardProps) {
       : '';
   const specs = [areaLabel, guestsLabel].filter(Boolean).join(' · ');
   const price = formatPriceSR(listing.pricing.nightly);
+  // With a chosen range, show the pre-tax stay total (with the day count on its
+  // own line — mixing the Latin price + Arabic count on one line collides in RTL).
+  const stay =
+    startDate && endDate
+      ? stayTotalHalalas(listing.pricing.perDay, startDate, endDate)
+      : null;
+  const hasStay = !!stay && stay.days > 0;
 
   const textBase = {
     color: '#000000',
@@ -119,8 +127,25 @@ function ListingCardBase({ listing, startDate, endDate }: ListingCardProps) {
           <ThemedText
             numberOfLines={1}
             style={[styles.price, textBase, { fontFamily: fontFamilyFor('bold', locale) }]}>
-            {price}
+            {hasStay ? formatPriceSR(stay!.total) : price}
           </ThemedText>
+          {hasStay ? (
+            <ThemedText
+              numberOfLines={1}
+              style={[
+                styles.stayDays,
+                {
+                  fontFamily: fontFamilyFor('medium', locale),
+                  textAlign: 'left',
+                  writingDirection: isRTL ? 'rtl' : 'ltr',
+                },
+              ]}>
+              {t({
+                ar: `لـ ${stay!.days} ${stay!.days === 1 ? 'يوم' : 'أيام'}`,
+                en: `for ${stay!.days} ${stay!.days === 1 ? 'day' : 'days'}`,
+              })}
+            </ThemedText>
+          ) : null}
         </View>
       </PressableScale>
     </Link>
@@ -323,5 +348,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     marginTop: 2,
+  },
+  stayDays: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#6B7280',
+    marginTop: 1,
   },
 });

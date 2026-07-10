@@ -30,6 +30,20 @@ export function setAuthBridge(bridge: AuthBridge | null) {
     authBridge = bridge;
 }
 
+// --- Mode bridge ---
+// Lets the transport demote a user to guest mode when a host endpoint rejects
+// them (403 = authenticated but not allowed the host role). ModeBootstrap
+// registers the handler (it has the router + app-mode).
+interface ModeBridge {
+    onHostForbidden?: () => void;
+}
+
+let modeBridge: ModeBridge | null = null;
+
+export function setModeBridge(bridge: ModeBridge | null) {
+    modeBridge = bridge;
+}
+
 const isAuthPath = (path: string) => path.startsWith("/api/auth/");
 
 // Single-flight token refresh: concurrent 401s share one /api/auth/refresh call.
@@ -148,6 +162,10 @@ async function request<T>(
                 authBridge?.onAuthExpired?.();
             }
         }
+        // Host endpoint forbidden (wrong/revoked role): drop to guest mode.
+        if (status === 403 && path.startsWith("/api/host/")) {
+            modeBridge?.onHostForbidden?.();
+        }
         throw new ApiError(
             status,
             envelope?.message ?? res.statusText,
@@ -171,6 +189,12 @@ export const apiPatch = <T>(
     body?: unknown,
     opts: ApiRequestOptions = {},
 ) => request<T>("PATCH", path, body ?? {}, opts);
+
+export const apiPut = <T>(
+    path: string,
+    body?: unknown,
+    opts: ApiRequestOptions = {},
+) => request<T>("PUT", path, body ?? {}, opts);
 
 export const apiDelete = <T>(path: string, opts: ApiRequestOptions = {}) =>
     request<T>("DELETE", path, undefined, opts);
@@ -358,6 +382,10 @@ export interface ApiPlaceDetail extends ApiPlace {
 export interface ApiSettings {
     support_phone: string;
     support_email: string;
+    // Percentages come back as strings and may be null. The pricing step uses
+    // `commission_percentage` for the live host-take-home preview (fallback 15).
+    commission_percentage?: string | null;
+    vat_percentage?: string | null;
 }
 
 export const getSettings = (opts?: ApiRequestOptions) =>
@@ -559,6 +587,7 @@ export type BookingApiStatus =
     | "expired"
     | "canceled_by_host"
     | "canceled_by_guest"
+    | "canceled_by_admin"
     | "completed";
 
 export interface ApiBookingPayment {
@@ -574,6 +603,16 @@ export interface ApiBookingPricing {
     vat: number;
     total: number;
     total_minor: number;
+}
+
+// Present ONLY on a cancelled booking that had been paid, i.e. a refund was
+// issued to the guest's card. `amount` is in major SAR units (e.g. 115.0),
+// `amount_minor` in halalas. Absent on every other status — render the refund
+// block whenever the key exists.
+export interface ApiBookingRefund {
+    refunded: boolean;
+    amount: number;
+    amount_minor: number;
 }
 
 export interface ApiBooking {
@@ -599,6 +638,8 @@ export interface ApiBooking {
     expires_at: string | null;
     confirmed_at: string | null;
     created_at: string;
+    // Only present on a paid-then-cancelled booking (see ApiBookingRefund).
+    refund?: ApiBookingRefund;
 }
 
 export const createBooking = (
@@ -692,6 +733,92 @@ export const getBookings = (
 export const getPendingBookings = (opts?: ApiRequestOptions) =>
     apiGet<{ items: ApiBookingListItem[] }>("/api/bookings/pending", opts);
 
+// --- Finance documents (tax invoices / credit notes / statements) ---
+
+// Broad category. Guests only ever see their own invoice/credit note; hosts see
+// their commission paper. Internal accounting vouchers never reach either.
+export type FinanceDocumentType =
+    | "invoice"
+    | "credit_note"
+    | "refund_voucher"
+    | "settlement_statement"
+    | (string & {});
+
+// Finer role-scoped variant. Host paper: host_commission_invoice /
+// host_commission_credit_note / host_payout_statement (the statement has no PDF
+// — render it from JSON).
+export type FinanceDocumentSubtype =
+    | "host_commission_invoice"
+    | "host_commission_credit_note"
+    | "host_payout_statement"
+    | (string & {});
+
+export interface ApiFinanceDocument {
+    id: string;
+    document_type: FinanceDocumentType;
+    document_subtype: FinanceDocumentSubtype;
+    status: string; // e.g. "issued"
+    is_tax_document: boolean;
+    number: string | null;
+    currency: string;
+    // Amounts in halalas (minor units).
+    subtotal_amount: number;
+    vat_amount: number;
+    total_amount: number;
+    booking_reference: string | null;
+    issued_at: string | null;
+    // false for statements (no PDF — render from JSON); otherwise fetch pdf-url.
+    has_pdf: boolean;
+}
+
+// Documents for ONE booking (guest side): usually one invoice, plus a credit
+// note if it was refunded after invoicing. A booking id you don't own — or one
+// that doesn't exist — safely returns an empty list (existence never leaks); a
+// malformed id 422s. Tolerates a bare array or an { items } envelope.
+export const getFinanceDocuments = async (
+    bookingId: string,
+    opts?: ApiRequestOptions,
+): Promise<ApiFinanceDocument[]> => {
+    const data = await apiGet<
+        ApiFinanceDocument[] | { items: ApiFinanceDocument[] }
+    >(
+        `/api/finance-documents?booking_id=${encodeURIComponent(bookingId)}`,
+        opts,
+    );
+    return Array.isArray(data) ? data : (data?.items ?? []);
+};
+
+// The host's own finance paper (commission invoice / credit note / payout
+// statement), newest first, paginated.
+export const getHostFinanceDocuments = (
+    params?: { page?: number; per_page?: number },
+    opts?: ApiRequestOptions,
+) => {
+    const qs = new URLSearchParams({
+        page: String(params?.page ?? 1),
+        per_page: String(params?.per_page ?? 15),
+    });
+    return apiGet<ApiPaginated<ApiFinanceDocument>>(
+        `/api/finance-documents?${qs.toString()}`,
+        opts,
+    );
+};
+
+// Resolve a short-lived link to the document's (Qoyod-hosted) PDF, to open in
+// the in-app viewer. The link EXPIRES — re-fetch on every tap, never cache.
+// Throws ApiError(409) while the PDF is still being generated (surface
+// "issuing, try again shortly"); ApiError(404) if the doc has no PDF.
+export const getFinanceDocumentPdfUrl = async (
+    documentId: string,
+    opts?: ApiRequestOptions,
+): Promise<string> => {
+    const data = await apiGet<string | { url: string }>(
+        `/api/finance-documents/${documentId}/pdf-url`,
+        opts,
+    );
+    return typeof data === "string" ? data : data.url;
+};
+
 export const likePlace = (placeId: string, opts: ApiRequestOptions) =>
     apiPost<{ is_liked: boolean }>(
         `/api/places/${placeId}/like`,
@@ -708,6 +835,8 @@ export interface ApiHostGuest {
     id: string;
     name: string | null;
     phone: string | null;
+    // null when the guest has no picture — fall back to initials/placeholder.
+    avatar_url: string | null;
 }
 
 export interface ApiHostBookingItem extends ApiBookingListItem {
@@ -722,12 +851,17 @@ export type HostReviewStatus =
 
 export interface ApiHostListing {
     id: string;
-    title: string;
+    // A draft may have no title yet — `title` can be an empty string / null.
+    title: string | null;
+    title_ar?: string | null;
+    title_en?: string | null;
     cover_photo_url: string | null;
     price: number;
     max_guests: number | null;
-    type: { id: string; name_en: string; name_ar: string; icon: string };
-    city: { id: string; name_en: string; name_ar: string };
+    // Drafts can be saved before a type / city / area is chosen, so every nested
+    // relation here may be null until the listing is filled in.
+    type: { id: string; name_en: string; name_ar: string; icon: string } | null;
+    city: { id: string; name_en: string; name_ar: string } | null;
     city_area: { id: string; name_en: string; name_ar: string } | null;
     status: "active" | "inactive";
     review_status: HostReviewStatus;
@@ -741,44 +875,483 @@ export interface ApiHostListing {
 export interface ApiHostEarnings {
     currency: string;
     bookings_count: number;
+    // total = paid + processing + upcoming + awaiting_completion (cards always
+    // sum to the ledger). All money fields carry a halalas `_minor` twin.
     total: number;
     total_minor: number;
-    paid: number;
+    paid: number; // already in the host's bank
     paid_minor: number;
+    // Kept for back-compat with older callers; = processing + upcoming +
+    // awaiting_completion.
     not_paid: number;
     not_paid_minor: number;
+    processing: number; // bank transfer in flight
+    processing_minor: number;
+    upcoming: number; // stay done + invoiced; transfers after the hold
+    upcoming_minor: number;
+    awaiting_completion: number; // earned once the stay completes
+    awaiting_completion_minor: number;
+    // true → prompt the host to add their IBAN (payouts are blocked).
+    needs_bank_details: boolean;
 }
 
+// Per-booking payout row for the host's Transfers list. NEVER derive the state
+// client-side — always trust payout_state (server is the single source of truth
+// shared with admin).
+export type PayoutState =
+    | "paid"
+    | "processing"
+    | "upcoming"
+    | "awaiting_completion"
+    | "awaiting_bank_details"
+    | "failed";
+
+// Lightweight document embedded on a payout row (host's own paper only). Enough
+// to render + badge without a second request; the expiring PDF link is still
+// fetched on tap via getFinanceDocumentPdfUrl. `total_amount` is halalas.
+export interface ApiPayoutDocument {
+    id: string;
+    document_type: FinanceDocumentType;
+    number: string | null;
+    total_amount: number;
+    has_pdf: boolean;
+    issued_at: string | null;
+}
+
+export interface ApiHostPayout {
+    booking_id: string;
+    booking_reference: string;
+    place_title: string;
+    check_in: string;
+    check_out: string;
+    currency: string;
+    gross: number;
+    gross_minor: number;
+    commission: number;
+    commission_minor: number;
+    net: number;
+    net_minor: number;
+    // VAT breakdown (optional; shown in the operation detail when present).
+    // booking_vat = VAT within the guest's booking; commission_vat = VAT charged
+    // on Calm's commission. Both in SAR with a halalas `_minor` twin.
+    booking_vat?: number;
+    booking_vat_minor?: number;
+    commission_vat?: number;
+    commission_vat_minor?: number;
+    payout_state: PayoutState;
+    // Present once paid; null otherwise.
+    payout_paid_at: string | null;
+    payout_reference: string | null;
+    // When the payout unlocks; null once paid.
+    expected_at: string | null;
+    // The host's own finance paper for this booking (invoice / credit note /
+    // settlement statement). Empty until the stay is invoiced. Only entries with
+    // has_pdf are openable; the settlement statement (has_pdf:false) is the
+    // transfer record, not a document to show.
+    documents: ApiPayoutDocument[];
+}
+
+// Host payouts, newest checkout first, paginated. Optional state filter
+// (invalid value → 422).
+export const getHostPayouts = (
+    params?: { page?: number; per_page?: number; state?: PayoutState },
+    opts?: ApiRequestOptions,
+) => {
+    const qs = new URLSearchParams({
+        page: String(params?.page ?? 1),
+        per_page: String(params?.per_page ?? 15),
+    });
+    if (params?.state) qs.set("state", params.state);
+    return apiGet<ApiPaginated<ApiHostPayout>>(
+        `/api/host/payouts?${qs.toString()}`,
+        opts,
+    );
+};
+
 export const getHostBookings = (
-    params?: { page?: number; per_page?: number },
+    params?: { page?: number; per_page?: number; place_id?: string | null; q?: string },
     opts?: ApiRequestOptions,
 ) => {
     const qs = new URLSearchParams({
         page: String(params?.page ?? 1),
         per_page: String(params?.per_page ?? 20),
     });
+    if (params?.place_id) qs.set("place_id", params.place_id);
+    // Phone matching is prefix-tolerant server-side — send the term raw.
+    if (params?.q && params.q.trim()) qs.set("q", params.q.trim());
     return apiGet<ApiPaginated<ApiHostBookingItem>>(
         `/api/host/bookings?${qs.toString()}`,
         opts,
     );
 };
 
-export const getHostListings = (
-    params?: { page?: number; per_page?: number },
+// --- Host calendar (month-grid markers + day detail) ---
+
+// Sparse per-day summary. Only days with something appear in `days`; absent = free.
+export interface ApiHostCalendarDay {
+    bookings: number; // occupancy count (multi-night counts every covered day)
+    check_ins: number;
+    check_outs: number;
+    manual_block: boolean;
+    external_block: boolean; // synced calendar; always false until sync ships
+}
+
+export interface ApiHostCalendar {
+    from: string; // resolved window (after server defaults/clamp) — trust these
+    to: string;
+    place_id: string | null;
+    days: Record<string, ApiHostCalendarDay>;
+}
+
+export interface ApiHostBlocking {
+    id: string;
+    place_id: string;
+    start_date: string;
+    end_date: string;
+    source: "manual" | "ical";
+    reason: string | null;
+}
+
+export interface ApiHostCalendarDayDetail {
+    date: string;
+    place_id: string | null;
+    bookings: ApiHostBookingItem[];
+    blockings: ApiHostBlocking[];
+}
+
+// A windowed calendar summary. `from` defaults to today, `to` to from+12mo
+// (server clamps to +18mo). Omit `place_id` for all the host's places.
+export const getHostCalendar = (
+    params?: { from?: string; to?: string; place_id?: string | null },
     opts?: ApiRequestOptions,
 ) => {
-    const qs = new URLSearchParams({
-        page: String(params?.page ?? 1),
-        per_page: String(params?.per_page ?? 20),
-    });
-    return apiGet<ApiPaginated<ApiHostListing>>(
-        `/api/host/listings?${qs.toString()}`,
+    const qs = new URLSearchParams();
+    if (params?.from) qs.set("from", params.from);
+    if (params?.to) qs.set("to", params.to);
+    if (params?.place_id) qs.set("place_id", params.place_id);
+    const q = qs.toString();
+    return apiGet<ApiHostCalendar>(`/api/host/calendar${q ? `?${q}` : ""}`, opts);
+};
+
+// Everything occupying a single date: bookings + blockings.
+export const getHostCalendarDay = (
+    params: { date: string; place_id?: string | null },
+    opts?: ApiRequestOptions,
+) => {
+    const qs = new URLSearchParams({ date: params.date });
+    if (params.place_id) qs.set("place_id", params.place_id);
+    return apiGet<ApiHostCalendarDayDetail>(
+        `/api/host/calendar/day?${qs.toString()}`,
         opts,
     );
 };
 
+// --- Host manual blocking (block / unblock date ranges per place) ---
+
+export interface ApiPlaceBlockingList {
+    place_id: string;
+    blockings: ApiHostBlocking[]; // upcoming only; past excluded
+}
+
+export const getPlaceBlockings = (placeId: string, opts?: ApiRequestOptions) =>
+    apiGet<ApiPlaceBlockingList>(`/api/host/places/${placeId}/blockings`, opts);
+
+export const createPlaceBlocking = (
+    placeId: string,
+    body: { start_date: string; end_date: string; reason?: string | null },
+    opts?: ApiRequestOptions,
+) => apiPost<ApiHostBlocking>(`/api/host/places/${placeId}/blockings`, body, opts);
+
+export const deletePlaceBlocking = (
+    placeId: string,
+    blockingId: string,
+    opts?: ApiRequestOptions,
+) => apiDelete<null>(`/api/host/places/${placeId}/blockings/${blockingId}`, opts);
+
+// --- Host calendar sync (iCal export + imported feeds, per place) ---
+
+export type CalendarFeedStatus = "ok" | "error" | null;
+
+export interface ApiCalendarFeed {
+    id: string;
+    place_id: string;
+    name: string;
+    url: string;
+    last_synced_at: string | null; // null until first sync
+    last_status: CalendarFeedStatus;
+    last_error: string | null; // human-readable when last_status = "error"
+    created_at: string;
+}
+
+export interface ApiCalendarSync {
+    place_id: string;
+    export_url: string; // secret — never log
+    feeds: ApiCalendarFeed[];
+}
+
+// The screen's data. Minting the token happens lazily server-side on first call;
+// the URL then never changes unless rotated.
+export const getCalendarSync = (placeId: string, opts?: ApiRequestOptions) =>
+    apiGet<ApiCalendarSync>(`/api/host/places/${placeId}/calendar-sync`, opts);
+
+// Connect a feed. The backend syncs it inline, so the returned feed already
+// carries the first outcome (a dead-but-valid URL saves with last_status:"error").
+export const addCalendarFeed = (
+    placeId: string,
+    body: { name: string; url: string },
+    opts?: ApiRequestOptions,
+) =>
+    apiPost<ApiCalendarFeed>(
+        `/api/host/places/${placeId}/calendar-feeds`,
+        body,
+        opts,
+    );
+
+// Disconnect — every date this feed blocked frees instantly.
+export const deleteCalendarFeed = (
+    placeId: string,
+    feedId: string,
+    opts?: ApiRequestOptions,
+) =>
+    apiDelete<null>(
+        `/api/host/places/${placeId}/calendar-feeds/${feedId}`,
+        opts,
+    );
+
+// Re-fetch all of this place's feeds synchronously (can take a few seconds).
+export const syncCalendarFeeds = (placeId: string, opts?: ApiRequestOptions) =>
+    apiPost<{ feeds: ApiCalendarFeed[] }>(
+        `/api/host/places/${placeId}/calendar-feeds/sync`,
+        undefined,
+        opts,
+    );
+
+// Regenerate the export link — the old URL dies instantly.
+export const rotateCalendarToken = (placeId: string, opts?: ApiRequestOptions) =>
+    apiPost<{ export_url: string }>(
+        `/api/host/places/${placeId}/calendar-token/rotate`,
+        undefined,
+        opts,
+    );
+
+// Host home highlights: confirmed bookings pre-split into buckets by the server
+// (one unpaginated call). Each booking lands in exactly one bucket; anything
+// >7 days out or not confirmed is omitted. `counts` is for tab badges.
+export interface ApiHostBookingHighlights {
+    ongoing: ApiHostBookingItem[];
+    today: ApiHostBookingItem[];
+    upcoming: ApiHostBookingItem[];
+    counts: { ongoing: number; today: number; upcoming: number };
+}
+
+export const getHostBookingHighlights = (opts?: ApiRequestOptions) =>
+    apiGet<ApiHostBookingHighlights>("/api/host/bookings/highlights", opts);
+
+// Unpaginated — returns every listing the host owns (all lifecycle states).
+export const getHostListings = (opts?: ApiRequestOptions) =>
+    apiGet<{ items: ApiHostListing[] }>(`/api/host/listings`, opts).then(
+        (r) => r.items,
+    );
+
 export const getHostEarnings = (opts?: ApiRequestOptions) =>
     apiGet<ApiHostEarnings>("/api/host/earnings", opts);
+
+// --- Host place create/edit wizard ---
+
+// The amenity catalog (`/api/attribute-groups`). Groups and their attributes
+// both arrive pre-sorted by the admin `sort_order`.
+export type WizardAttributeType =
+    | "boolean"
+    | "number"
+    | "text"
+    | "select"
+    | "multi_select";
+export type PhotoRule = "none" | "optional" | "required";
+
+export interface ApiWizardAttribute {
+    id: string;
+    group_id: string;
+    name_ar: string;
+    name_en: string;
+    icon: string | null;
+    question_ar: string | null;
+    question_en: string | null;
+    type: WizardAttributeType;
+    photo_rule: PhotoRule;
+    is_highlighted: boolean;
+    options: string[] | null;
+    sort_order: number;
+}
+
+export interface ApiWizardAttributeGroup {
+    id: string;
+    name_ar: string;
+    name_en: string;
+    sort_order: number;
+    attributes: ApiWizardAttribute[];
+}
+
+export const getAttributeGroups = (opts?: ApiRequestOptions) =>
+    apiGet<ApiWizardAttributeGroup[]>("/api/attribute-groups", opts);
+
+// Presigned S3 upload. `path` is what goes into payloads; `public_url` is for
+// the local preview. The `put_url` is valid ~15 min — presign right before PUT.
+export interface ApiPresign {
+    put_url: string;
+    path: string;
+    public_url: string;
+    mime: string;
+}
+
+export const presignUpload = (
+    body: { filename: string; mime: string },
+    opts?: ApiRequestOptions,
+) => apiPost<ApiPresign>("/api/host/uploads/presign", body, opts);
+
+// The wizard payload — shared by draft-save, final submit, and edit-PUT. Day
+// prices are sent as 0 (never null) when blank; the three photo keys and
+// `attributes` are omitted (undefined) until there's something to send.
+export interface HostPlacePayload {
+    draft_id?: string | null;
+    place_type_id: string | null;
+    title_ar: string | null;
+    title_en: string | null;
+    description_ar: string | null;
+    description_en: string | null;
+    city_area_id: string | null;
+    price: number;
+    price_sunday: number;
+    price_monday: number;
+    price_tuesday: number;
+    price_wednesday: number;
+    price_thursday: number;
+    price_friday: number;
+    price_saturday: number;
+    check_in_time: string;
+    check_out_time: string;
+    checkout_next_day: boolean;
+    max_guests: number;
+    rules_ar: string | null;
+    rules_en: string | null;
+    location_url: string | null;
+    last_step?: number;
+    attributes?: {
+        attribute_id: string;
+        value: string;
+        description: string;
+    }[];
+    attribute_image_paths?: Record<string, string[]>;
+    extra_image_paths?: string[];
+    featured?: string[];
+}
+
+export interface ApiDraftSaveResult {
+    id: string;
+    review_status: HostReviewStatus;
+}
+
+// The full editable place — GET detail, and the body of successful submit/PUT.
+export interface ApiHostPlacePhoto {
+    place_attribute_id: string | null;
+    path: string;
+    url: string;
+    featured_order: number | null;
+    sort_order: number;
+}
+
+export interface ApiHostPlaceResource {
+    id: string;
+    status: "active" | "inactive";
+    review_status: HostReviewStatus;
+    rejection_reason: string | null;
+    last_step: number | null;
+    title_ar: string | null;
+    title_en: string | null;
+    description_ar: string | null;
+    description_en: string | null;
+    rules_ar: string | null;
+    rules_en: string | null;
+    place_type_id: string | null;
+    city_id: string | null;
+    city_area_id: string | null;
+    price: number;
+    price_sunday: number;
+    price_monday: number;
+    price_tuesday: number;
+    price_wednesday: number;
+    price_thursday: number;
+    price_friday: number;
+    price_saturday: number;
+    check_in_time: string;
+    check_out_time: string;
+    checkout_next_day: boolean;
+    max_guests: number | null;
+    location_url: string | null;
+    attributes: {
+        attribute_id: string;
+        value: string;
+        description: string | null;
+    }[];
+    photos: ApiHostPlacePhoto[];
+    created_at: string;
+    updated_at: string;
+}
+
+// Auto-save (upsert). First call sends draft_id:null; thereafter the returned id.
+export const saveHostPlaceDraft = (
+    body: HostPlacePayload,
+    opts?: ApiRequestOptions,
+) => apiPost<ApiDraftSaveResult>("/api/host/places/draft", body, opts);
+
+// Final submit — promotes the draft to pending_review (strict validation).
+export const submitHostPlace = (
+    body: HostPlacePayload,
+    opts?: ApiRequestOptions,
+) => apiPost<ApiHostPlaceResource>("/api/host/places", body, opts);
+
+// Full editable place (drafts included) — resume + edit hydration.
+export const getHostPlace = (id: string, opts?: ApiRequestOptions) =>
+    apiGet<ApiHostPlaceResource>(`/api/host/places/${id}`, opts);
+
+// Save an edit → full-state replace + resubmits for review (offline until
+// re-approved). Omit draft_id / last_step.
+export const updateHostPlace = (
+    id: string,
+    body: HostPlacePayload,
+    opts?: ApiRequestOptions,
+) => apiPut<ApiHostPlaceResource>(`/api/host/places/${id}`, body, opts);
+
+// Soft-delete (archive) — reversible only by support; 404s everywhere after.
+export const deleteHostPlace = (id: string, opts?: ApiRequestOptions) =>
+    apiDelete<null>(`/api/host/places/${id}`, opts);
+
+// Toggle a place live/paused (owner-only). Only meaningful once approved.
+export const setHostPlaceStatus = (
+    id: string,
+    status: "active" | "inactive",
+    opts?: ApiRequestOptions,
+) =>
+    apiPatch<ApiHostPlaceResource>(
+        `/api/host/places/${id}/status`,
+        { status },
+        opts,
+    );
+
+// "My places" list, optionally filtered by tab (draft|pending_review|approved
+// |rejected filter review_status; active filters the live status column).
+// Unpaginated — returns the full (optionally filtered) set.
+export const getHostListingsByStatus = (
+    params?: { status?: string },
+    opts?: ApiRequestOptions,
+) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    const q = qs.toString();
+    return apiGet<{ items: ApiHostListing[] }>(
+        `/api/host/listings${q ? `?${q}` : ""}`,
+        opts,
+    ).then((r) => r.items);
+};
 
 // --- Favorites (the user's liked places, paginated) ---
 
@@ -823,6 +1396,10 @@ export interface ApiAuthUser {
     phone: string | null;
     email: string | null;
     country_id: string | null;
+    // Host payout bank details (null until the host adds them).
+    bank?: string | null; // free-text bank name
+    bank_account?: string | null; // Saudi IBAN (SA + 22 digits)
+    bank_account_name?: string | null; // beneficiary name for transfers
     role: "user" | "admin";
     is_host?: boolean;
     // Preferred language for the account (drives notification language too).
@@ -890,6 +1467,10 @@ export interface UpdateProfileFields {
     birth_date?: string; // YYYY-MM-DD
     email?: string;
     locale?: "ar" | "en";
+    // Host payout bank details. Send only what changed; "" or null clears a field.
+    bank?: string | null;
+    bank_account?: string | null; // Saudi IBAN — backend normalizes + validates
+    bank_account_name?: string | null;
 }
 
 export interface AvatarUpload {

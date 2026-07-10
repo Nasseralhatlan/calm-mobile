@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
@@ -73,6 +73,9 @@ function secondsFromOtpResponse(
 
 export default function LoginModal() {
     const router = useRouter();
+    // Optional post-login destination (e.g. "Become a host" → the add-place
+    // wizard). When set, we jump there on a successful sign-in.
+    const { next } = useLocalSearchParams<{ next?: string }>();
     const t = useT();
     const { locale } = useLocale();
     const insets = useSafeAreaInsets();
@@ -175,7 +178,10 @@ export default function LoginModal() {
         try {
             const res = await verifyOtp("phone", identifier, code);
             await signIn(res.token, res.user, res.expires_in);
+            // Dismiss login, then (if requested) open the post-login target on
+            // top of the screen underneath — same pattern as the confirm sheet.
             router.back();
+            if (next) requestAnimationFrame(() => router.push(next as Href));
         } catch (e) {
             fireHaptic("tap");
             setError(
