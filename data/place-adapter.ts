@@ -43,9 +43,10 @@ function inferType(name: string): ListingType {
  * Maps API place data into the local `Listing` shape so the existing
  * listing detail screen can render it without changes.
  *
- * Missing API fields (capacity, coordinates, cleaning/service fees,
- * amenities) get safe defaults — sections will show as empty until the
- * backend exposes them.
+ * Missing API fields (capacity, cleaning/service fees, amenities) get safe
+ * defaults — sections will show as empty until the backend exposes them.
+ * Coordinates (latitude/longitude) are mapped through but stay null until the
+ * backend ships them + the host pins a location.
  */
 export function adaptApiPlaceToListing(
   p: ApiPlace,
@@ -94,6 +95,8 @@ export function adaptApiPlaceToListing(
     region: p.city_area
       ? { ar: p.city_area.name_ar || '', en: p.city_area.name_en || '' }
       : { ar: '', en: '' },
+    latitude: p.latitude ?? null,
+    longitude: p.longitude ?? null,
     // Only max_guests is on the API today (0 = not provided → hidden in UI).
     capacity: {
       guests: typeof p.max_guests === 'number' ? p.max_guests : 0,

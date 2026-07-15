@@ -12,6 +12,9 @@ import type { ApiPlaceDetail } from '@/lib/api';
 interface UseListingForIdResult {
   listing: Listing | undefined;
   apiDetail: ApiPlaceDetail | null;
+  // True while the first fetch is in flight with nothing cached to show — the
+  // screen renders a skeleton rather than a premature "not found".
+  loading: boolean;
 }
 
 /**
@@ -38,16 +41,28 @@ export function useListingForId(id: string | undefined): UseListingForIdResult {
   const [apiDetail, setApiDetail] = useState<ApiPlaceDetail | null>(() =>
     id ? getCachedPlaceDetail(id) : null,
   );
+  // Loading only matters when there's nothing to paint yet (no cached detail
+  // and no list placeholder). Otherwise the fetch is a background revalidation.
+  const [loading, setLoading] = useState<boolean>(() =>
+    id ? !getCachedPlaceDetail(id) : false,
+  );
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     // Always revalidate (we may have painted from a stale cache above).
     let cancelled = false;
+    if (!getCachedPlaceDetail(id)) setLoading(true);
     fetchPlaceFresh(id)
       .then((res) => {
         if (!cancelled) setApiDetail(res);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -59,5 +74,5 @@ export function useListingForId(id: string | undefined): UseListingForIdResult {
     return undefined;
   }, [apiDetail, apiInitial]);
 
-  return { listing, apiDetail };
+  return { listing, apiDetail, loading };
 }

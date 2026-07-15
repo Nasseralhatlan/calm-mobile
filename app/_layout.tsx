@@ -323,6 +323,17 @@ export default function RootLayout() {
                                                             }}
                                                         />
                                                         <Stack.Screen
+                                                            name="day-prices"
+                                                            options={{
+                                                                presentation:
+                                                                    "formSheet",
+                                                                sheetAllowedDetents:
+                                                                    "fitToContents",
+                                                                sheetGrabberVisible: true,
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
                                                             name="page/[slug]"
                                                             options={{
                                                                 presentation:

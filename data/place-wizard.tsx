@@ -113,6 +113,9 @@ interface WizardState {
     cityId: string | null; // client-only — scopes the area list, never sent
     cityAreaId: string | null;
     locationUrl: string;
+    // Pin coordinates (decimal degrees); null until the host drops a pin.
+    latitude: number | null;
+    longitude: number | null;
     price: string;
     dayPrices: Record<WeekDay, string>; // "" = use base price
     checkInTime: string;
@@ -151,6 +154,8 @@ function freshState(): WizardState {
         cityId: null,
         cityAreaId: null,
         locationUrl: "",
+        latitude: null,
+        longitude: null,
         price: "",
         dayPrices: {
             sunday: "",
@@ -534,13 +539,20 @@ export function PlaceWizardProvider({
         [state.selected],
     );
 
-    const allDoneRows = useCallback((s: WizardState): UploadRow[] => {
-        const rows: UploadRow[] = [];
-        for (const id of s.sectionOrder)
-            rows.push(...(s.attributeUploads[id] ?? []));
-        rows.push(...s.extraUploads);
-        return rows.filter((r) => r.status === "done" && r.path);
-    }, []);
+    const allDoneRows = useCallback(
+        (s: WizardState): UploadRow[] => {
+            const rows: UploadRow[] = [];
+            for (const id of s.sectionOrder) {
+                // Photos under a none-rule amenity are discarded server-side and
+                // don't count toward the 5-photo minimum — exclude them here too.
+                if (attrDefs[id]?.photo_rule === "none") continue;
+                rows.push(...(s.attributeUploads[id] ?? []));
+            }
+            rows.push(...s.extraUploads);
+            return rows.filter((r) => r.status === "done" && r.path);
+        },
+        [attrDefs],
+    );
 
     const donePhotoCount = useMemo(
         () => allDoneRows(state).length,
@@ -633,6 +645,8 @@ export function PlaceWizardProvider({
                 rules_ar: s.rulesAr.trim() || null,
                 rules_en: s.rulesEn.trim() || null,
                 location_url: s.locationUrl.trim() || null,
+                latitude: s.latitude,
+                longitude: s.longitude,
             };
 
             if (kind !== "edit") payload.draft_id = s.draftId;
@@ -655,6 +669,8 @@ export function PlaceWizardProvider({
             if (kind === "edit" || hasDone) {
                 const attribute_image_paths: Record<string, string[]> = {};
                 for (const attrId of s.sectionOrder) {
+                    // Skip none-rule amenity photos — the server discards them.
+                    if (attrDefs[attrId]?.photo_rule === "none") continue;
                     const done = (s.attributeUploads[attrId] ?? []).filter(
                         (r) => r.status === "done" && r.path,
                     );
@@ -702,7 +718,7 @@ export function PlaceWizardProvider({
 
             return payload;
         },
-        [allDoneRows],
+        [allDoneRows, attrDefs],
     );
 
     // Advance a step. No auto-save — the draft is only persisted when the host
@@ -947,6 +963,8 @@ function hydrate(
         cityId: place.city_id,
         cityAreaId: place.city_area_id,
         locationUrl: place.location_url ?? "",
+        latitude: place.latitude ?? null,
+        longitude: place.longitude ?? null,
         price: place.price ? String(place.price) : "",
         dayPrices: {
             sunday: dayStr(place.price_sunday),

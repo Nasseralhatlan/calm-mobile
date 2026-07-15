@@ -309,6 +309,11 @@ export interface ApiPlace {
     type: ApiPlaceType;
     city: ApiCity;
     city_area: ApiCityArea | null;
+    // Precise venue coordinates (decimal degrees). Null until the host drops a
+    // pin. Powers the details map + client-side "X min away" travel time.
+    // (Inherited by ApiPlaceDetail.)
+    latitude?: number | null;
+    longitude?: number | null;
     likes_count: number;
     rating: { avg: number | null; count: number };
     is_liked: boolean;
@@ -332,6 +337,9 @@ export interface ApiAttributeGroup {
     id: string;
     name_en: string;
     name_ar: string;
+    // Admin flag: render this group as its own separate section, apart from the
+    // general amenities list. Default false / may be absent.
+    is_standalone?: boolean;
 }
 
 export interface ApiAttributeDef {
@@ -1188,6 +1196,9 @@ export interface ApiWizardAttributeGroup {
     name_ar: string;
     name_en: string;
     sort_order: number;
+    // Admin flag: render as its own separate block in the wizard, apart from the
+    // general amenities list. Default false / may be absent.
+    is_standalone?: boolean;
     attributes: ApiWizardAttribute[];
 }
 
@@ -1234,6 +1245,9 @@ export interface HostPlacePayload {
     rules_ar: string | null;
     rules_en: string | null;
     location_url: string | null;
+    // Pin coordinates (decimal degrees); null until the host drops a pin.
+    latitude: number | null;
+    longitude: number | null;
     last_step?: number;
     attributes?: {
         attribute_id: string;
@@ -1287,6 +1301,8 @@ export interface ApiHostPlaceResource {
     checkout_next_day: boolean;
     max_guests: number | null;
     location_url: string | null;
+    latitude: number | null;
+    longitude: number | null;
     attributes: {
         attribute_id: string;
         value: string;

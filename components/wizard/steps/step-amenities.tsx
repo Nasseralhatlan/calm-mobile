@@ -99,7 +99,10 @@ export function StepAmenities() {
                 ) : null}
 
                 {attributeGroups.map((group) => (
-                    <View key={group.id}>
+                    <View
+                        key={group.id}
+                        style={group.is_standalone ? styles.standaloneCard : undefined}
+                    >
                         <ThemedText
                             style={[
                                 styles.heading,
@@ -140,6 +143,16 @@ const styles = StyleSheet.create({
         borderCurve: "continuous",
         borderWidth: 1,
         borderColor: "#FBE0DC",
+        padding: Spacing[4],
+    },
+    // Standalone groups (admin-flagged) sit in their own bordered card, set
+    // apart from the plain amenity blocks.
+    standaloneCard: {
+        backgroundColor: "#FAFAFA",
+        borderRadius: 20,
+        borderCurve: "continuous",
+        borderWidth: 1,
+        borderColor: "#EDEDED",
         padding: Spacing[4],
     },
     wrap: {

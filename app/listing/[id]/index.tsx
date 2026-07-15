@@ -16,13 +16,7 @@ import {
     useState,
     type ComponentRef,
 } from "react";
-import {
-    ActivityIndicator,
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    View,
-} from "react-native";
+import { Dimensions, ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
     Extrapolation,
     interpolate,
@@ -46,11 +40,13 @@ import { StarIcon } from "@/components/icons/star-icon";
 import { SwitchIcon } from "@/components/icons/switch-icon";
 import { RatingSummary } from "@/components/listing/rating-summary";
 import { PressableScale } from "@/components/pressable-scale";
+import { SkeletonBlock } from "@/components/skeleton-block";
 import { ReserveBar } from "@/components/reserve-bar";
 import { ThemedText } from "@/components/themed-text";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Colors, Radius, Spacing, fontFamilyFor } from "@/constants/theme";
 import { AMENITIES } from "@/data/amenities";
+import { setDayPrices } from "@/data/day-prices";
 import { hostPlaceStatusBadge } from "@/data/host-place-actions";
 import { useHostPreview } from "@/data/host-preview";
 import { useLikes } from "@/data/likes";
@@ -61,9 +57,9 @@ import {
     getCachedUnavailableDates,
 } from "@/data/unavailable-dates-cache";
 import { useListingForId } from "@/hooks/use-listing-for-id";
-import type { ApiQuote, WeekDay } from "@/lib/api";
+import type { ApiQuote } from "@/lib/api";
 import { rangeHasBlockedDay } from "@/lib/date-key";
-import { formatPriceSR, formatTime12 } from "@/lib/format";
+import { formatTime12 } from "@/lib/format";
 import { useLocale, useT } from "@/lib/i18n";
 import { hasDayPriceVariation } from "@/lib/pricing";
 import { sharePlace } from "@/lib/share";
@@ -82,17 +78,6 @@ const DESC_SHOW_MORE_THRESHOLD = 220;
 // peeks in; snaps one comment at a time.
 const REVIEW_ITEM_W = Math.round(SCREEN_W * 0.7);
 
-// Weekday rows for the "Days pricing" section (Fri/Sat = Saudi weekend).
-const WEEKDAY_ROWS: { key: WeekDay; ar: string; en: string; weekend?: boolean }[] = [
-    { key: "sunday", ar: "الأحد", en: "Sunday" },
-    { key: "monday", ar: "الإثنين", en: "Monday" },
-    { key: "tuesday", ar: "الثلاثاء", en: "Tuesday" },
-    { key: "wednesday", ar: "الأربعاء", en: "Wednesday" },
-    { key: "thursday", ar: "الخميس", en: "Thursday" },
-    { key: "friday", ar: "الجمعة", en: "Friday", weekend: true },
-    { key: "saturday", ar: "السبت", en: "Saturday", weekend: true },
-];
-
 // Month + year for a review's date — always English.
 function formatReviewDate(iso: string): string {
     try {
@@ -103,6 +88,25 @@ function formatReviewDate(iso: string): string {
     } catch {
         return "";
     }
+}
+
+// Shown while the place is fetched with nothing cached to paint — a page-shaped
+// placeholder instead of a flash of "not found".
+function ListingSkeleton() {
+    return (
+        <View style={styles.skelPage}>
+            <Stack.Screen options={{ headerShown: false }} />
+            <SkeletonBlock style={styles.skelHero} />
+            <View style={styles.skelCard}>
+                <SkeletonBlock style={styles.skelTitle} />
+                <SkeletonBlock style={styles.skelSub} />
+                <View style={styles.skelDivider} />
+                <SkeletonBlock style={styles.skelLine} />
+                <SkeletonBlock style={styles.skelLineShort} />
+                <SkeletonBlock style={styles.skelBlock} />
+            </View>
+        </View>
+    );
 }
 
 export default function ListingDetailScreen() {
@@ -127,6 +131,8 @@ export default function ListingDetailScreen() {
     const normal = useListingForId(isPreview ? undefined : id);
     const hostPreview = useHostPreview(isPreview ? id : undefined);
     const { listing, apiDetail } = isPreview ? hostPreview : normal;
+    // Still fetching with nothing to paint → show a skeleton, not "not found".
+    const activeLoading = isPreview ? hostPreview.loading : normal.loading;
 
     // Preview: refresh when returning from the manage modal (a status/edit may
     // have changed), and bail back to the list if the place was just deleted
@@ -181,25 +187,74 @@ export default function ListingDetailScreen() {
         label: { ar: string; en: string };
     };
 
-    const amenityDisplay = useMemo<AmenityDisplay[]>(() => {
+    // Split the place's amenities: groups flagged is_standalone render as their
+    // own sections; the rest feed the general "Amenities & features" list. Read
+    // the flag dynamically — never hardcode group names.
+    type StandaloneItem = AmenityDisplay & {
+        count: number | null;
+        description: string | null;
+    };
+    type StandaloneSection = {
+        key: string;
+        title: { ar: string; en: string };
+        items: StandaloneItem[];
+    };
+    const { amenityDisplay, standaloneSections } = useMemo<{
+        amenityDisplay: AmenityDisplay[];
+        standaloneSections: StandaloneSection[];
+    }>(() => {
         if (apiDetail?.attributes?.length) {
-            return apiDetail.attributes.map((a) => ({
-                key: a.id,
-                iconEmoji: a.attribute.icon ?? null,
-                amenityId: null,
-                label: {
-                    ar: a.attribute.name_ar,
-                    en: a.attribute.name_en,
-                },
-            }));
+            const general: AmenityDisplay[] = [];
+            const byGroup = new Map<string, StandaloneSection>();
+            for (const a of apiDetail.attributes) {
+                const item: AmenityDisplay = {
+                    key: a.id,
+                    iconEmoji: a.attribute.icon ?? null,
+                    amenityId: null,
+                    label: { ar: a.attribute.name_ar, en: a.attribute.name_en },
+                };
+                const g = a.attribute.group;
+                if (g?.is_standalone) {
+                    // Standalone items are shown in full here (never in "show all"),
+                    // so carry their count + description.
+                    const count =
+                        typeof a.value === "number"
+                            ? a.value
+                            : typeof a.value === "string" && /^\d+$/.test(a.value)
+                              ? Number(a.value)
+                              : null;
+                    const sItem: StandaloneItem = {
+                        ...item,
+                        count,
+                        description: a.description ?? null,
+                    };
+                    const existing = byGroup.get(g.id);
+                    if (existing) existing.items.push(sItem);
+                    else
+                        byGroup.set(g.id, {
+                            key: g.id,
+                            title: { ar: g.name_ar, en: g.name_en },
+                            items: [sItem],
+                        });
+                } else {
+                    general.push(item);
+                }
+            }
+            return {
+                amenityDisplay: general,
+                standaloneSections: Array.from(byGroup.values()),
+            };
         }
-        if (!listing) return [];
-        return listing.amenities.map((a) => ({
-            key: a,
-            iconEmoji: null,
-            amenityId: a,
-            label: AMENITIES[a].label,
-        }));
+        if (!listing) return { amenityDisplay: [], standaloneSections: [] };
+        return {
+            amenityDisplay: listing.amenities.map((a) => ({
+                key: a,
+                iconEmoji: null,
+                amenityId: a,
+                label: AMENITIES[a].label,
+            })),
+            standaloneSections: [],
+        };
     }, [apiDetail, listing]);
 
     // Prominent "Highlights" — admin-flagged amenities, kept in server order.
@@ -247,13 +302,6 @@ export default function ListingDetailScreen() {
     }, [id, startDate, endDate]);
 
     const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
-    const daysPricingY = useRef(0);
-    const scrollToDaysPricing = () => {
-        scrollRef.current?.scrollTo({
-            y: Math.max(0, daysPricingY.current - (insets.top + 52)),
-            animated: true,
-        });
-    };
 
     const STICKY_FADE_END = HERO_HEIGHT - CARD_OVERLAP - 20;
     const STICKY_FADE_START = STICKY_FADE_END - 80;
@@ -402,19 +450,16 @@ export default function ListingDetailScreen() {
     }, [listing, apiDetail, locale, t]);
 
     if (!listing) {
+        if (activeLoading) return <ListingSkeleton />;
         return (
             <SafeAreaView style={styles.notFound}>
                 <Stack.Screen options={{ headerShown: false }} />
-                {isPreview && hostPreview.loading ? (
-                    <ActivityIndicator color={Colors.light.coral} />
-                ) : (
-                    <ThemedText variant="heading">
-                        {t({
-                            ar: "لم يتم العثور على المكان",
-                            en: "Listing not found",
-                        })}
-                    </ThemedText>
-                )}
+                <ThemedText variant="heading">
+                    {t({
+                        ar: "لم يتم العثور على المكان",
+                        en: "Listing not found",
+                    })}
+                </ThemedText>
             </SafeAreaView>
         );
     }
@@ -530,28 +575,55 @@ export default function ListingDetailScreen() {
                         >
                             {t(listing.title)}
                         </ThemedText>
-                        <ThemedText
-                            numberOfLines={1}
-                            style={[
-                                styles.subtitle,
-                                {
-                                    fontFamily: fontFamilyFor(
-                                        "regular",
-                                        locale,
-                                    ),
-                                },
-                            ]}
-                        >
-                            {subtitle}
-                        </ThemedText>
                     </View>
 
+                    {/* guests (left) · rating (center) · city/area (right) */}
                     <View style={styles.statsRow}>
-                        <RatingSummary
-                            rating={listing.rating.average}
-                            count={listing.rating.count}
-                            size="sm"
-                        />
+                        <View style={styles.statsHalf}>
+                            <ThemedText
+                                numberOfLines={1}
+                                style={[styles.statValue, { fontFamily: fontFamilyFor("bold", locale) }]}
+                            >
+                                {listing.capacity.guests > 0
+                                    ? listing.capacity.guests
+                                    : "—"}
+                            </ThemedText>
+                            <ThemedText
+                                numberOfLines={1}
+                                style={[styles.statLabel, { fontFamily: fontFamilyFor("regular", locale) }]}
+                            >
+                                {t({ ar: "ضيف", en: "Guests" })}
+                            </ThemedText>
+                        </View>
+
+                        <View style={styles.statsDivider} />
+
+                        <View style={styles.statsHalf}>
+                            <RatingSummary
+                                rating={listing.rating.average}
+                                count={listing.rating.count}
+                                size="sm"
+                            />
+                        </View>
+
+                        <View style={styles.statsDivider} />
+
+                        <View style={styles.statsHalf}>
+                            <ThemedText
+                                numberOfLines={1}
+                                style={[styles.statValue, { fontFamily: fontFamilyFor("bold", locale) }]}
+                            >
+                                {t(listing.city)}
+                            </ThemedText>
+                            {t(listing.region).trim() ? (
+                                <ThemedText
+                                    numberOfLines={1}
+                                    style={[styles.statLabel, { fontFamily: fontFamilyFor("regular", locale) }]}
+                                >
+                                    {t(listing.region)}
+                                </ThemedText>
+                            ) : null}
+                        </View>
                     </View>
                 </View>
 
@@ -614,6 +686,90 @@ export default function ListingDetailScreen() {
                         ) : null}
                     </View>
                 ) : null}
+
+                {/* Standalone amenity groups — admin-flagged, each its own
+                    section, shown above the space-images row */}
+                {standaloneSections.map((sec) => (
+                    <View key={sec.key} style={styles.section}>
+                        <ThemedText
+                            style={[
+                                styles.sectionTitle,
+                                {
+                                    fontFamily: fontFamilyFor("bold", locale),
+                                    textAlign: "left",
+                                    writingDirection: isRTL ? "rtl" : "ltr",
+                                },
+                            ]}
+                        >
+                            {t(sec.title)}
+                        </ThemedText>
+                        <View style={styles.amenitiesList}>
+                            {sec.items.map((a) => {
+                                const hasCount = a.count !== null && a.count > 0;
+                                return (
+                                    <View
+                                        key={a.key}
+                                        style={[
+                                            styles.standaloneItem,
+                                            { flexDirection: rowDir },
+                                        ]}
+                                    >
+                                        {hasCount ? (
+                                            <View style={styles.standaloneCount}>
+                                                <ThemedText
+                                                    style={[
+                                                        styles.standaloneCountText,
+                                                        { fontFamily: fontFamilyFor("bold", "en") },
+                                                    ]}
+                                                >
+                                                    {a.count}
+                                                </ThemedText>
+                                            </View>
+                                        ) : null}
+                                        <View style={styles.standaloneBody}>
+                                            <View
+                                                style={[
+                                                    styles.standaloneHead,
+                                                    { flexDirection: rowDir },
+                                                ]}
+                                            >
+                                                <ThemedText style={styles.amenityEmoji}>
+                                                    {a.iconEmoji ?? "•"}
+                                                </ThemedText>
+                                                <ThemedText
+                                                    numberOfLines={1}
+                                                    style={[
+                                                        styles.standaloneLabel,
+                                                        {
+                                                            fontFamily: fontFamilyFor("regular", locale),
+                                                            textAlign: "left",
+                                                        },
+                                                    ]}
+                                                >
+                                                    {t(a.label)}
+                                                </ThemedText>
+                                            </View>
+                                            {a.description ? (
+                                                <ThemedText
+                                                    style={[
+                                                        styles.amenityDesc,
+                                                        {
+                                                            fontFamily: fontFamilyFor("regular", locale),
+                                                            textAlign: "left",
+                                                            writingDirection: isRTL ? "rtl" : "ltr",
+                                                        },
+                                                    ]}
+                                                >
+                                                    {a.description}
+                                                </ThemedText>
+                                            ) : null}
+                                        </View>
+                                    </View>
+                                );
+                            })}
+                        </View>
+                    </View>
+                ))}
 
                 {/* Facilities — only when the backend returned photos */}
                 {spaces.length > 0 ? (
@@ -890,66 +1046,6 @@ export default function ListingDetailScreen() {
                 ) : null}
 
                 {/* Location section hidden — re-enable once API ships real coordinates. */}
-
-                {/* Days pricing — shown whenever the weekdays vary (with or
-                    without chosen dates, so the per-day rates are always visible) */}
-                {varies ? (
-                    <View
-                        style={styles.section}
-                        onLayout={(e) => {
-                            daysPricingY.current = e.nativeEvent.layout.y;
-                        }}
-                    >
-                        <ThemedText
-                            style={[
-                                styles.sectionTitle,
-                                {
-                                    fontFamily: fontFamilyFor("bold", locale),
-                                    textAlign: "left",
-                                    writingDirection: isRTL ? "rtl" : "ltr",
-                                },
-                            ]}
-                        >
-                            {t({ ar: "أسعار الأيام", en: "Days pricing" })}
-                        </ThemedText>
-                        <View style={styles.daysList}>
-                            {WEEKDAY_ROWS.map((d) => (
-                                <View key={d.key} style={styles.dayRow}>
-                                    <ThemedText
-                                        style={[
-                                            styles.dayLabel,
-                                            d.weekend && styles.dayLabelWeekend,
-                                            {
-                                                fontFamily: fontFamilyFor(
-                                                    d.weekend ? "bold" : "medium",
-                                                    locale,
-                                                ),
-                                                textAlign: "left",
-                                                writingDirection: isRTL ? "rtl" : "ltr",
-                                            },
-                                        ]}
-                                    >
-                                        {t({ ar: d.ar, en: d.en })}
-                                    </ThemedText>
-                                    <ThemedText
-                                        style={[
-                                            styles.dayPrice,
-                                            d.weekend && styles.dayLabelWeekend,
-                                            {
-                                                fontFamily: fontFamilyFor(
-                                                    d.weekend ? "bold" : "medium",
-                                                    locale,
-                                                ),
-                                            },
-                                        ]}
-                                    >
-                                        {formatPriceSR(listing.pricing.perDay[d.key])}
-                                    </ThemedText>
-                                </View>
-                            ))}
-                        </View>
-                    </View>
-                ) : null}
 
                 {/* Check-in / check-out times */}
                 {listing.checkInTime || listing.checkOutTime ? (
@@ -1491,7 +1587,10 @@ export default function ListingDetailScreen() {
                 stayTotalSar={hasDates ? (quote?.pricing.subtotal ?? null) : null}
                 stayDays={hasDates ? (quote?.days ?? null) : null}
                 showWeekendNote={!hasDates && varies}
-                onPriceNotePress={scrollToDaysPricing}
+                onPriceNotePress={() => {
+                    setDayPrices(listing.pricing.perDay);
+                    router.push("/day-prices");
+                }}
             />
         </View>
     );
@@ -1500,6 +1599,25 @@ export default function ListingDetailScreen() {
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: Colors.light.background },
     notFound: { flex: 1, alignItems: "center", justifyContent: "center" },
+
+    skelPage: { flex: 1, backgroundColor: "#FFFFFF" },
+    skelHero: { width: "100%", height: HERO_HEIGHT, borderRadius: 0 },
+    skelCard: {
+        marginTop: -CARD_OVERLAP,
+        backgroundColor: "#FFFFFF",
+        borderTopLeftRadius: CARD_RADIUS,
+        borderTopRightRadius: CARD_RADIUS,
+        borderCurve: "continuous",
+        paddingHorizontal: Spacing[5],
+        paddingTop: Spacing[6],
+        gap: Spacing[3],
+    },
+    skelTitle: { width: "70%", height: 26, borderRadius: 8 },
+    skelSub: { width: "45%", height: 16, borderRadius: 6 },
+    skelDivider: { height: 1, backgroundColor: DIVIDER_COLOR, marginVertical: Spacing[2] },
+    skelLine: { width: "100%", height: 14, borderRadius: 6 },
+    skelLineShort: { width: "60%", height: 14, borderRadius: 6 },
+    skelBlock: { width: "100%", height: 120, borderRadius: 16, marginTop: Spacing[3] },
 
     heroBox: {
         width: SCREEN_W,
@@ -1552,6 +1670,8 @@ const styles = StyleSheet.create({
         backgroundColor: DIVIDER_COLOR,
         marginHorizontal: Spacing[3],
     },
+    statValue: { fontSize: 15, lineHeight: 20, color: TEXT_PRIMARY },
+    statLabel: { fontSize: 12, lineHeight: 16, color: TEXT_SECONDARY, marginTop: 1 },
 
     stickyHeader: {
         position: "absolute",
@@ -1786,6 +1906,43 @@ const styles = StyleSheet.create({
         lineHeight: 24,
         width: 28,
         textAlign: "center",
+    },
+
+    // Standalone-group rows carry a count badge + description, so they need a
+    // flexing label and a stacked layout (unlike the single-line general rows).
+    standaloneItem: { alignItems: "flex-start", gap: Spacing[3] },
+    // Leading light-gray count circle (before the icon).
+    standaloneCount: {
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        backgroundColor: "#EFEFEF",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    standaloneCountText: {
+        fontSize: 12,
+        lineHeight: 16,
+        color: "#555555",
+    },
+    // Body starts at the icon; the description below aligns to that same start.
+    standaloneBody: { flex: 1, gap: 4 },
+    standaloneHead: {
+        alignItems: "center",
+        gap: Spacing[3],
+    },
+    standaloneLabel: {
+        fontSize: 14,
+        lineHeight: 20,
+        color: TEXT_PRIMARY,
+        flex: 1,
+    },
+    amenityDesc: {
+        fontSize: 12,
+        lineHeight: 17,
+        color: TEXT_SECONDARY,
+        // Start under the amenity name (past the icon + head gap), not the icon.
+        paddingStart: 28 + Spacing[3],
     },
 
     locationBox: {

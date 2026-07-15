@@ -1,7 +1,5 @@
-import { useState } from "react";
-import { ScrollView, StyleSheet, Switch, View } from "react-native";
+import { FlatList, StyleSheet, Switch, View } from "react-native";
 
-import { BottomSheet } from "@/components/bottom-sheet";
 import { PressableScale } from "@/components/pressable-scale";
 import { ThemedText } from "@/components/themed-text";
 import { StepLayout, WizardTextField } from "@/components/wizard/wizard-fields";
@@ -17,6 +15,9 @@ const TIMES: string[] = Array.from({ length: 48 }, (_, i) => {
     return `${String(h).padStart(2, "0")}:${m}`;
 });
 
+const CHIP_W = 84;
+const CHIP_GAP = 8;
+
 function TimeField({
     label,
     value,
@@ -28,7 +29,8 @@ function TimeField({
 }) {
     const { locale } = useLocale();
     const rtl = useRtlText();
-    const [open, setOpen] = useState(false);
+    // Land the scroller on the current selection so it's visible on open.
+    const selectedIndex = Math.max(0, TIMES.indexOf(value));
     return (
         <View style={styles.fieldWrap}>
             <ThemedText
@@ -40,67 +42,45 @@ function TimeField({
             >
                 {label}
             </ThemedText>
-            <PressableScale
-                scaleTo={0.98}
-                haptic="select"
-                onPress={() => setOpen(true)}
-                style={styles.select}
-            >
-                <ThemedText
-                    style={[
-                        styles.selectValue,
-                        { fontFamily: fontFamilyFor("bold", locale) },
-                    ]}
-                >
-                    {formatTime12(value) || value}
-                </ThemedText>
-                <ThemedText style={styles.chevron}>▾</ThemedText>
-            </PressableScale>
-
-            <BottomSheet visible={open} onClose={() => setOpen(false)}>
-                <ThemedText
-                    style={[
-                        styles.sheetTitle,
-                        { fontFamily: fontFamilyFor("bold", locale) },
-                    ]}
-                >
-                    {label}
-                </ThemedText>
-                <ScrollView style={styles.sheetList}>
-                    {TIMES.map((tm) => {
-                        const active = tm === value;
-                        return (
-                            <PressableScale
-                                key={tm}
-                                scaleTo={0.98}
-                                haptic="select"
-                                onPress={() => {
-                                    onChange(tm);
-                                    setOpen(false);
-                                }}
+            <FlatList
+                horizontal
+                data={TIMES}
+                keyExtractor={(tm) => tm}
+                showsHorizontalScrollIndicator={false}
+                initialScrollIndex={selectedIndex}
+                getItemLayout={(_, index) => ({
+                    length: CHIP_W + CHIP_GAP,
+                    offset: (CHIP_W + CHIP_GAP) * index,
+                    index,
+                })}
+                contentContainerStyle={styles.track}
+                renderItem={({ item: tm }) => {
+                    const active = tm === value;
+                    return (
+                        <PressableScale
+                            scaleTo={0.94}
+                            haptic="select"
+                            onPress={() => onChange(tm)}
+                            style={[styles.chip, active && styles.chipActive]}
+                        >
+                            <ThemedText
                                 style={[
-                                    styles.timeRow,
-                                    active && styles.timeRowActive,
+                                    styles.chipText,
+                                    active && styles.chipTextActive,
+                                    {
+                                        fontFamily: fontFamilyFor(
+                                            active ? "bold" : "medium",
+                                            locale,
+                                        ),
+                                    },
                                 ]}
                             >
-                                <ThemedText
-                                    style={[
-                                        styles.timeText,
-                                        {
-                                            fontFamily: fontFamilyFor(
-                                                active ? "bold" : "regular",
-                                                locale,
-                                            ),
-                                        },
-                                    ]}
-                                >
-                                    {formatTime12(tm)}
-                                </ThemedText>
-                            </PressableScale>
-                        );
-                    })}
-                </ScrollView>
-            </BottomSheet>
+                                {formatTime12(tm)}
+                            </ThemedText>
+                        </PressableScale>
+                    );
+                }}
+            />
         </View>
     );
 }
@@ -184,38 +164,25 @@ export function StepRules() {
 const styles = StyleSheet.create({
     fieldWrap: { gap: Spacing[2] },
     label: { fontSize: 13, lineHeight: 18, color: "#6B7280" },
-    select: {
-        minHeight: 50,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: Spacing[4],
-        paddingVertical: Spacing[3],
+    track: { paddingVertical: Spacing[1], paddingEnd: Spacing[1] },
+    chip: {
+        width: CHIP_W,
+        height: 46,
+        marginEnd: CHIP_GAP,
         borderRadius: 14,
         borderCurve: "continuous",
         borderWidth: 1,
         borderColor: "#E8E8E8",
         backgroundColor: "#FAFAFA",
-    },
-    selectValue: { fontSize: 15, color: Colors.light.text },
-    chevron: { fontSize: 14, color: "#9CA3AF" },
-
-    sheetTitle: {
-        fontSize: 16,
-        lineHeight: 21,
-        color: Colors.light.text,
-        textAlign: "center",
-        marginBottom: Spacing[3],
-    },
-    sheetList: { maxHeight: 320 },
-    timeRow: {
-        paddingVertical: Spacing[3],
-        paddingHorizontal: Spacing[4],
-        borderRadius: 12,
         alignItems: "center",
+        justifyContent: "center",
     },
-    timeRowActive: { backgroundColor: "#F4F4F5" },
-    timeText: { fontSize: 15, color: Colors.light.text },
+    chipActive: {
+        backgroundColor: "#000000",
+        borderColor: "#000000",
+    },
+    chipText: { fontSize: 14, lineHeight: 18, color: Colors.light.text },
+    chipTextActive: { color: "#FFFFFF" },
 
     toggleRow: {
         flexDirection: "row",

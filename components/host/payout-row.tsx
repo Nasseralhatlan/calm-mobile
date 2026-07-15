@@ -4,7 +4,6 @@ import { StyleSheet, View } from "react-native";
 import { FileIcon } from "@/components/icons/file-icon";
 import { PressableScale } from "@/components/pressable-scale";
 import { ThemedText } from "@/components/themed-text";
-import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Spacing, fontFamilyFor } from "@/constants/theme";
 import { setSelectedPayout } from "@/data/selected-payout";
 import { type ApiHostPayout } from "@/lib/api";
@@ -79,11 +78,6 @@ export function PayoutRow({ payout }: { payout: ApiHostPayout }) {
                     </View>
                 </View>
             </View>
-            <IconSymbol
-                name={isRTL ? "chevron.left" : "chevron.right"}
-                size={16}
-                color="#C4C4C4"
-            />
         </PressableScale>
     );
 }

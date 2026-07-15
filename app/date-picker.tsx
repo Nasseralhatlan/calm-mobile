@@ -42,6 +42,11 @@ export default function DatePickerScreen() {
           value={date}
           mode="date"
           display="spinner"
+          // Force light UI + explicit dark text — otherwise the iOS spinner
+          // follows the device appearance and renders white (invisible) dates
+          // on a dark-mode device, even though the app itself is light-only.
+          themeVariant="light"
+          textColor={TEXT_PRIMARY}
           maximumDate={cfg?.maximumDate}
           minimumDate={cfg?.minimumDate}
           onChange={onChange}

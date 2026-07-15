@@ -64,6 +64,9 @@ export interface Listing {
   rules?: Localized<string>;
   city: Localized<string>;
   region: Localized<string>;
+  /** Precise venue coordinates (decimal degrees); absent until the host pins them. */
+  latitude?: number | null;
+  longitude?: number | null;
   capacity: Capacity;
   amenities: AmenityId[];
   photos: string[];

@@ -5,12 +5,19 @@ const LOCALE_TAG: Record<Locale, string> = {
   en: 'en-SA',
 };
 
-export function formatMoney(halalas: number, locale: Locale, opts?: { showCurrency?: boolean }): string {
+export function formatMoney(
+  halalas: number,
+  locale: Locale,
+  opts?: { showCurrency?: boolean; exact?: boolean },
+): string {
   const sar = halalas / 100;
+  // `exact` keeps the halalas (2 decimals) — e.g. tax invoices must show the
+  // precise figure, never a rounded whole SAR.
   const fmt = new Intl.NumberFormat(LOCALE_TAG[locale], {
     style: opts?.showCurrency === false ? 'decimal' : 'currency',
     currency: 'SAR',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: opts?.exact ? 2 : 0,
+    maximumFractionDigits: opts?.exact ? 2 : 0,
   });
   return fmt.format(sar);
 }

@@ -44,6 +44,9 @@ export default function AmenitiesModal() {
             const byGroup = new Map<string, AmenityGroup>();
             for (const a of apiDetail.attributes) {
                 const g = a.attribute.group;
+                // Standalone groups get their own sections on the detail screen —
+                // keep them out of this general "all amenities" list.
+                if (g?.is_standalone) continue;
                 const existing = byGroup.get(g.id);
                 const count =
                     typeof a.value === "number"
@@ -288,7 +291,8 @@ const styles = StyleSheet.create({
         fontSize: 12,
         lineHeight: 17,
         color: TEXT_MUTED,
-        paddingHorizontal: Spacing[6],
+        // Start under the amenity name (past the icon + head gap), not the icon.
+        paddingStart: 28 + Spacing[3],
     },
     empty: {
         fontSize: 13,

@@ -105,7 +105,7 @@ export function FinanceDocumentRow({ doc }: { doc: ApiPayoutDocument }) {
                     ) : null}
                 </View>
                 <ThemedText style={[styles.total, { fontFamily: fontFamilyFor("bold", locale) }]}>
-                    {formatMoney(doc.total_amount, locale, { showCurrency: true })}
+                    {formatMoney(doc.total_amount, locale, { showCurrency: true, exact: true })}
                 </ThemedText>
             </View>
 

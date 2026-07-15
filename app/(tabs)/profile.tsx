@@ -78,7 +78,10 @@ function BecomeHostSection({ onPress }: { onPress: () => void }) {
                         { fontFamily: fontFamilyFor("bold", locale) },
                     ]}
                 >
-                    {t({ ar: "لديك مكان للإيجار؟", en: "Have a place to rent out?" })}
+                    {t({
+                        ar: "لديك مكان للإيجار؟",
+                        en: "Have a place to rent out?",
+                    })}
                 </ThemedText>
                 <ThemedText
                     style={[
@@ -522,6 +525,7 @@ export default function ProfileScreen() {
                     >
                         v{appVersion}
                     </ThemedText>
+
                     <ThemedText
                         style={[
                             styles.footerCopy,

@@ -85,7 +85,6 @@ export default function ExploreScreen() {
     }, [user?.name, t]);
 
     const placeTypes = home?.placeTypes ?? [];
-    const mostLiked = home?.mostLiked ?? [];
     const lists = useMemo(
         () =>
             (home?.lists ?? [])
@@ -267,21 +266,11 @@ export default function ExploreScreen() {
                     onPress={openSearch}
                 />
 
-                <PlacesSection
-                    title={t({ ar: "النـــاس اعجبها", en: "People liked" })}
-                    headerDelay={440}
-                    places={mostLiked}
-                    emptyMessage={t({
-                        ar: "تعذر تحميل البيانات الآن",
-                        en: "Could not load right now",
-                    })}
-                />
-
                 {lists.map((list, idx) => (
                     <PlacesSection
                         key={list.id}
                         title={locale === "ar" ? list.name_ar : list.name_en}
-                        headerDelay={780 + idx * 300}
+                        headerDelay={440 + idx * 300}
                         places={list.places}
                         emptyMessage={t({
                             ar: "لا توجد عناصر",
