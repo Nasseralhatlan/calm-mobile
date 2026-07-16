@@ -222,6 +222,12 @@ export default function ProfileScreen() {
               ]
             : []),
         {
+            key: "faqs",
+            Icon: AboutIcon,
+            label: t({ ar: "الأسئلة الشائعة", en: "FAQ's" }),
+            onPress: () => router.push("/page/faqs"),
+        },
+        {
             key: "contact",
             Icon: ContactIcon,
             label: t({ ar: "تواصل معنا", en: "Contact us" }),

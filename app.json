@@ -3,7 +3,7 @@
         "name": "Calm كالم",
         "slug": "calm",
         "owner": "calmapp",
-        "version": "1.2.2",
+        "version": "1.2.3",
         "runtimeVersion": { "policy": "appVersion" },
         "orientation": "portrait",
         "icon": "./assets/images/icon.png",

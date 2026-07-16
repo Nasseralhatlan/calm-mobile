@@ -12,6 +12,7 @@ export interface InfoPage {
 }
 
 export const INFO_PAGES = {
+    faqs: { path: "/faqs", title: { ar: "الأسئلة الشائعة", en: "FAQ's" } },
     about: { path: "/about", title: { ar: "عن كالم", en: "About Calm" } },
     terms: {
         path: "/terms",

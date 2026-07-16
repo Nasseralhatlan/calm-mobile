@@ -26,7 +26,6 @@ import {
     type ApiWizardAttribute,
     type ApiWizardAttributeGroup,
     type HostPlacePayload,
-    type WeekDay,
 } from "@/lib/api";
 import { pickImages, uploadImage, type PickedImage } from "@/lib/place-upload";
 
@@ -116,8 +115,8 @@ interface WizardState {
     // Pin coordinates (decimal degrees); null until the host drops a pin.
     latitude: number | null;
     longitude: number | null;
-    price: string;
-    dayPrices: Record<WeekDay, string>; // "" = use base price
+    price: string; // weekday rate (Sun–Wed) + the base
+    weekendPrice: string; // weekend rate (Thu–Sat)
     checkInTime: string;
     checkOutTime: string;
     checkoutNextDay: boolean;
@@ -157,15 +156,7 @@ function freshState(): WizardState {
         latitude: null,
         longitude: null,
         price: "",
-        dayPrices: {
-            sunday: "",
-            monday: "",
-            tuesday: "",
-            wednesday: "",
-            thursday: "",
-            friday: "",
-            saturday: "",
-        },
+        weekendPrice: "",
         checkInTime: "15:00",
         checkOutTime: "12:00",
         checkoutNextDay: true,
@@ -590,7 +581,8 @@ export function PlaceWizardProvider({
                         isValidUrl(s.locationUrl)
                     );
                 case "pricing":
-                    return Number(s.price) > 0;
+                    // Both the weekday and weekend rate are required.
+                    return Number(s.price) > 0 && Number(s.weekendPrice) > 0;
                 case "amenities":
                     return selectedCount >= 1;
                 case "configure":
@@ -630,14 +622,16 @@ export function PlaceWizardProvider({
                 description_ar: s.descAr.trim() || null,
                 description_en: s.descEn.trim() || null,
                 city_area_id: s.cityAreaId,
+                // Two inputs (weekday / weekend) expand to all 7 days so the
+                // backend contract is unchanged. Weekend = Thu/Fri/Sat.
                 price: num(s.price),
-                price_sunday: num(s.dayPrices.sunday),
-                price_monday: num(s.dayPrices.monday),
-                price_tuesday: num(s.dayPrices.tuesday),
-                price_wednesday: num(s.dayPrices.wednesday),
-                price_thursday: num(s.dayPrices.thursday),
-                price_friday: num(s.dayPrices.friday),
-                price_saturday: num(s.dayPrices.saturday),
+                price_sunday: num(s.price),
+                price_monday: num(s.price),
+                price_tuesday: num(s.price),
+                price_wednesday: num(s.price),
+                price_thursday: num(s.weekendPrice),
+                price_friday: num(s.weekendPrice),
+                price_saturday: num(s.weekendPrice),
                 check_in_time: s.checkInTime,
                 check_out_time: s.checkOutTime,
                 checkout_next_day: s.checkoutNextDay,
@@ -966,15 +960,10 @@ function hydrate(
         latitude: place.latitude ?? null,
         longitude: place.longitude ?? null,
         price: place.price ? String(place.price) : "",
-        dayPrices: {
-            sunday: dayStr(place.price_sunday),
-            monday: dayStr(place.price_monday),
-            tuesday: dayStr(place.price_tuesday),
-            wednesday: dayStr(place.price_wednesday),
-            thursday: dayStr(place.price_thursday),
-            friday: dayStr(place.price_friday),
-            saturday: dayStr(place.price_saturday),
-        },
+        // Weekend rate = the Fri price (all of Thu/Fri/Sat share it); fall back
+        // to the base for places created before the two-tier model.
+        weekendPrice:
+            dayStr(place.price_friday) || (place.price ? String(place.price) : ""),
         checkInTime: place.check_in_time || "15:00",
         checkOutTime: place.check_out_time || "12:00",
         checkoutNextDay: place.checkout_next_day ?? true,

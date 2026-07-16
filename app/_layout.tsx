@@ -334,6 +334,17 @@ export default function RootLayout() {
                                                             }}
                                                         />
                                                         <Stack.Screen
+                                                            name="time-picker"
+                                                            options={{
+                                                                presentation:
+                                                                    "formSheet",
+                                                                sheetAllowedDetents:
+                                                                    "fitToContents",
+                                                                sheetGrabberVisible: true,
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
                                                             name="page/[slug]"
                                                             options={{
                                                                 presentation:

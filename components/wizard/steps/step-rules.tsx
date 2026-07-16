@@ -1,86 +1,47 @@
-import { FlatList, StyleSheet, Switch, View } from "react-native";
+import { useRouter, type Href } from "expo-router";
+import { StyleSheet, Switch, View } from "react-native";
 
 import { PressableScale } from "@/components/pressable-scale";
 import { ThemedText } from "@/components/themed-text";
 import { StepLayout, WizardTextField } from "@/components/wizard/wizard-fields";
 import { Colors, Spacing, fontFamilyFor } from "@/constants/theme";
 import { usePlaceWizard } from "@/data/place-wizard";
+import { setTimePicker } from "@/data/time-picker-dialog";
 import { formatTime12 } from "@/lib/format";
 import { useLocale, useRtlText, useT } from "@/lib/i18n";
 
-// 00:00 … 23:30 in 30-minute steps.
-const TIMES: string[] = Array.from({ length: 48 }, (_, i) => {
-    const h = Math.floor(i / 2);
-    const m = i % 2 === 0 ? "00" : "30";
-    return `${String(h).padStart(2, "0")}:${m}`;
-});
-
-const CHIP_W = 84;
-const CHIP_GAP = 8;
-
-function TimeField({
+/** A field label + a tappable button showing the current time; opens the modal. */
+function TimeButton({
     label,
     value,
-    onChange,
+    onPress,
 }: {
     label: string;
     value: string;
-    onChange: (v: string) => void;
+    onPress: () => void;
 }) {
     const { locale } = useLocale();
     const rtl = useRtlText();
-    // Land the scroller on the current selection so it's visible on open.
-    const selectedIndex = Math.max(0, TIMES.indexOf(value));
     return (
         <View style={styles.fieldWrap}>
             <ThemedText
-                style={[
-                    styles.label,
-                    rtl,
-                    { fontFamily: fontFamilyFor("medium", locale) },
-                ]}
+                style={[styles.label, rtl, { fontFamily: fontFamilyFor("medium", locale) }]}
             >
                 {label}
             </ThemedText>
-            <FlatList
-                horizontal
-                data={TIMES}
-                keyExtractor={(tm) => tm}
-                showsHorizontalScrollIndicator={false}
-                initialScrollIndex={selectedIndex}
-                getItemLayout={(_, index) => ({
-                    length: CHIP_W + CHIP_GAP,
-                    offset: (CHIP_W + CHIP_GAP) * index,
-                    index,
-                })}
-                contentContainerStyle={styles.track}
-                renderItem={({ item: tm }) => {
-                    const active = tm === value;
-                    return (
-                        <PressableScale
-                            scaleTo={0.94}
-                            haptic="select"
-                            onPress={() => onChange(tm)}
-                            style={[styles.chip, active && styles.chipActive]}
-                        >
-                            <ThemedText
-                                style={[
-                                    styles.chipText,
-                                    active && styles.chipTextActive,
-                                    {
-                                        fontFamily: fontFamilyFor(
-                                            active ? "bold" : "medium",
-                                            locale,
-                                        ),
-                                    },
-                                ]}
-                            >
-                                {formatTime12(tm)}
-                            </ThemedText>
-                        </PressableScale>
-                    );
-                }}
-            />
+            <PressableScale
+                scaleTo={0.98}
+                haptic="select"
+                onPress={onPress}
+                style={styles.timeBtn}
+            >
+                <ThemedText
+                    style={[styles.timeValue, { fontFamily: fontFamilyFor("bold", locale) }]}
+                >
+                    {formatTime12(value) || value}
+                </ThemedText>
+                <ThemedText style={styles.chevron}>▾</ThemedText>
+            </PressableScale>
         </View>
     );
 }
@@ -89,7 +50,22 @@ export function StepRules() {
     const { locale } = useLocale();
     const rtl = useRtlText();
     const t = useT();
+    const router = useRouter();
     const { state, patch } = usePlaceWizard();
+
+    const openTime = (which: "in" | "out") => {
+        const isIn = which === "in";
+        setTimePicker({
+            title: isIn
+                ? t({ ar: "وقت الدخول", en: "Check-in" })
+                : t({ ar: "وقت الخروج", en: "Check-out" }),
+            value: isIn ? state.checkInTime : state.checkOutTime,
+            onPick: (v) => patch(isIn ? { checkInTime: v } : { checkOutTime: v }),
+        });
+        // Cast: typed-routes regenerate the "/time-picker" literal once the dev
+        // server picks up the new route file.
+        router.push("/time-picker" as Href);
+    };
 
     return (
         <StepLayout
@@ -99,15 +75,15 @@ export function StepRules() {
                 en: "Set check-in / check-out times and your house rules.",
             })}
         >
-            <TimeField
+            <TimeButton
                 label={t({ ar: "وقت الدخول", en: "Check-in" })}
                 value={state.checkInTime}
-                onChange={(v) => patch({ checkInTime: v })}
+                onPress={() => openTime("in")}
             />
-            <TimeField
+            <TimeButton
                 label={t({ ar: "وقت الخروج", en: "Check-out" })}
                 value={state.checkOutTime}
-                onChange={(v) => patch({ checkOutTime: v })}
+                onPress={() => openTime("out")}
             />
 
             <View style={styles.toggleRow}>
@@ -164,25 +140,21 @@ export function StepRules() {
 const styles = StyleSheet.create({
     fieldWrap: { gap: Spacing[2] },
     label: { fontSize: 13, lineHeight: 18, color: "#6B7280" },
-    track: { paddingVertical: Spacing[1], paddingEnd: Spacing[1] },
-    chip: {
-        width: CHIP_W,
-        height: 46,
-        marginEnd: CHIP_GAP,
+    timeBtn: {
+        minHeight: 50,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: Spacing[4],
+        paddingVertical: Spacing[3],
         borderRadius: 14,
         borderCurve: "continuous",
         borderWidth: 1,
         borderColor: "#E8E8E8",
         backgroundColor: "#FAFAFA",
-        alignItems: "center",
-        justifyContent: "center",
     },
-    chipActive: {
-        backgroundColor: "#000000",
-        borderColor: "#000000",
-    },
-    chipText: { fontSize: 14, lineHeight: 18, color: Colors.light.text },
-    chipTextActive: { color: "#FFFFFF" },
+    timeValue: { fontSize: 15, color: Colors.light.text },
+    chevron: { fontSize: 14, color: "#9CA3AF" },
 
     toggleRow: {
         flexDirection: "row",
