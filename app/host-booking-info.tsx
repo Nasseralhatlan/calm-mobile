@@ -44,6 +44,8 @@ export default function HostBookingInfoScreen() {
     if (!booking) return null;
 
     const place = booking.place;
+    // Assigned unit (multi-unit places only) — a small badge by the title.
+    const unit = booking.unit;
     const guest = booking.guest;
     const status = bookingStatusView(booking.status);
     const phase = bookingPhase(booking);
@@ -156,11 +158,23 @@ export default function HostBookingInfoScreen() {
 
                 <View style={styles.titleBlock}>
                     <View style={[styles.titleRow, { flexDirection: "row" }]}>
-                        <ThemedText
-                            style={[styles.title, { fontFamily: fontFamilyFor("bold", locale), textAlign: align, writingDirection: wd }]}
-                        >
-                            {title}
-                        </ThemedText>
+                        <View style={[styles.titleTextWrap, { flexDirection: "row" }]}>
+                            <ThemedText
+                                style={[styles.title, { fontFamily: fontFamilyFor("bold", locale), textAlign: align, writingDirection: wd }]}
+                            >
+                                {title}
+                            </ThemedText>
+                            {unit ? (
+                                <View style={styles.unitBadge}>
+                                    <ThemedText
+                                        numberOfLines={1}
+                                        style={[styles.unitBadgeText, { fontFamily: fontFamilyFor("bold", locale) }]}
+                                    >
+                                        {unit.name}
+                                    </ThemedText>
+                                </View>
+                            ) : null}
+                        </View>
                         <View style={styles.chips}>
                             <View style={[styles.statusChip, { backgroundColor: status.bg }]}>
                                 <ThemedText
@@ -282,7 +296,17 @@ const styles = StyleSheet.create({
 
     titleBlock: { gap: 4 },
     titleRow: { alignItems: "flex-start", gap: Spacing[2] },
-    title: { flex: 1, fontSize: 20, lineHeight: 26, color: TEXT_PRIMARY },
+    titleTextWrap: { flex: 1, alignItems: "center", gap: 6 },
+    title: { flexShrink: 1, fontSize: 20, lineHeight: 26, color: TEXT_PRIMARY },
+    unitBadge: {
+        flexShrink: 0,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+        borderCurve: "continuous",
+        backgroundColor: "#F3F4F6",
+    },
+    unitBadgeText: { fontSize: 12, lineHeight: 16, color: TEXT_SECONDARY },
     chips: { alignItems: "flex-end", gap: 4 },
     location: { fontSize: 14, lineHeight: 19, color: TEXT_SECONDARY },
     statusChip: { paddingHorizontal: Spacing[3], paddingVertical: 4, borderRadius: 999 },

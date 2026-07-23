@@ -158,8 +158,13 @@ async function request<T>(
                     token: newToken,
                     _retried: true,
                 });
-            } catch {
-                authBridge?.onAuthExpired?.();
+            } catch (e) {
+                // Only tear down the session when the refresh is DEFINITIVELY
+                // rejected (401). A network/timeout/5xx failure keeps the token
+                // — don't sign the user out over a transient blip.
+                if (e instanceof ApiError && e.status === 401) {
+                    authBridge?.onAuthExpired?.();
+                }
             }
         }
         // Host endpoint forbidden (wrong/revoked role): drop to guest mode.
@@ -847,8 +852,18 @@ export interface ApiHostGuest {
     avatar_url: string | null;
 }
 
+// A named sub-unit of a multi-unit place (e.g. several identical chalets under
+// one listing). Empty on classic single-unit places.
+export interface ApiPlaceUnit {
+    id: string;
+    name: string;
+}
+
 export interface ApiHostBookingItem extends ApiBookingListItem {
     guest: ApiHostGuest;
+    // The unit this booking was assigned to (multi-unit places). Null/absent for
+    // single-unit places — render nothing.
+    unit?: ApiPlaceUnit | null;
 }
 
 export type HostReviewStatus =
@@ -876,6 +891,8 @@ export interface ApiHostListing {
     rejection_reason: string | null;
     likes_count: number;
     bookings_count: number;
+    // Effective unit capacity — always ≥ 1 (classic single-unit places = 1).
+    units_count: number;
     rating: { avg: number | null; count: number };
     created_at: string;
 }
@@ -1248,6 +1265,10 @@ export interface HostPlacePayload {
     // Pin coordinates (decimal degrees); null until the host drops a pin.
     latitude: number | null;
     longitude: number | null;
+    // Multi-unit editor — the FULL desired state. Existing units keep their id
+    // (rename-safe); new units send id:null; omitted units are deleted. Omit the
+    // field entirely to leave units untouched; send [] to remove them all.
+    units?: { id: string | null; name: string }[];
     last_step?: number;
     attributes?: {
         attribute_id: string;
@@ -1303,6 +1324,8 @@ export interface ApiHostPlaceResource {
     location_url: string | null;
     latitude: number | null;
     longitude: number | null;
+    // Named sub-units (empty = classic single-unit place).
+    units: ApiPlaceUnit[];
     attributes: {
         attribute_id: string;
         value: string;
@@ -1565,8 +1588,12 @@ export async function updateProfileWithAvatar(
             try {
                 const newToken = await refreshToken();
                 return await send(newToken);
-            } catch {
-                authBridge?.onAuthExpired?.();
+            } catch (refreshErr) {
+                // Only sign out on a definitive 401 from the refresh itself;
+                // keep the session on transient/network/5xx failures.
+                if (refreshErr instanceof ApiError && refreshErr.status === 401) {
+                    authBridge?.onAuthExpired?.();
+                }
             }
         }
         throw e;

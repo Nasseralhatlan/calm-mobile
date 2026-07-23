@@ -173,8 +173,11 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
       const exp = expiresAtRef.current;
       if (!tokenRef.current || exp == null) return;
       if (Date.now() < exp - REFRESH_SKEW_MS) return;
-      refreshAuthSession().catch(() => {
-        void clearLocal();
+      // Best-effort: if the proactive refresh fails (network/timeout/5xx) keep
+      // the session. A genuinely-dead token is caught by the 401 path on the
+      // next real request, which only signs out on a definitive 401.
+      refreshAuthSession().catch((e) => {
+        console.warn('[auth] proactive refresh failed (keeping session)', e);
       });
     };
     maybeRefresh();

@@ -20,7 +20,7 @@ import { Colors, Spacing, fontFamilyFor } from "@/constants/theme";
 import { useAuthState } from "@/data/auth-state";
 import { hostPlaceStatusBadge } from "@/data/host-place-actions";
 import { getHostListings, type ApiHostListing } from "@/lib/api";
-import { formatSarInt } from "@/lib/format";
+import { formatSarInt, toLocaleDigits } from "@/lib/format";
 import { pickLang, useLocale, useT } from "@/lib/i18n";
 
 const TEXT_PRIMARY = "#000000";
@@ -33,8 +33,19 @@ function isSpacer(i: GridItem): i is { id: "__spacer__"; __spacer: true } {
     return "__spacer" in i;
 }
 
+// Effective unit capacity as a badge — always shown (units_count is never < 1).
+// Arabic uses proper singular/dual/plural forms.
+function unitsLabel(n: number, locale: "ar" | "en"): string {
+    if (locale !== "ar") return `${n} ${n === 1 ? "unit" : "units"}`;
+    const num = toLocaleDigits(n, "ar");
+    if (n === 1) return "وحدة";
+    if (n === 2) return "وحدتان";
+    if (n >= 3 && n <= 10) return `${num} وحدات`;
+    return `${num} وحدة`;
+}
+
 function PlaceGridCard({ listing }: { listing: ApiHostListing }) {
-    const { locale } = useLocale();
+    const { locale, isRTL } = useLocale();
     const t = useT();
     const router = useRouter();
 
@@ -139,12 +150,22 @@ function PlaceGridCard({ listing }: { listing: ApiHostListing }) {
                         {location}
                     </ThemedText>
                 ) : null}
-                <ThemedText
-                    numberOfLines={1}
-                    style={[styles.price, { fontFamily: fontFamilyFor("medium", locale) }]}
-                >
-                    {formatSarInt(listing.price)}
-                </ThemedText>
+                <View style={[styles.priceRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
+                    <ThemedText
+                        numberOfLines={1}
+                        style={[styles.price, { fontFamily: fontFamilyFor("medium", locale) }]}
+                    >
+                        {formatSarInt(listing.price)}
+                    </ThemedText>
+                    <View style={styles.unitsBadge}>
+                        <ThemedText
+                            numberOfLines={1}
+                            style={[styles.unitsBadgeText, { fontFamily: fontFamilyFor("bold", locale) }]}
+                        >
+                            {unitsLabel(listing.units_count, locale)}
+                        </ThemedText>
+                    </View>
+                </View>
                 {listing.review_status === "rejected" && listing.rejection_reason ? (
                     <ThemedText
                         numberOfLines={2}
@@ -456,7 +477,17 @@ const styles = StyleSheet.create({
     meta: { paddingTop: Spacing[2], gap: 3 },
     title: { fontSize: 14, lineHeight: 19, color: TEXT_PRIMARY },
     sub: { fontSize: 12, lineHeight: 16, color: "#6B7280" },
-    price: { fontSize: 13, lineHeight: 18, color: TEXT_PRIMARY },
+    priceRow: { alignItems: "center", justifyContent: "space-between", gap: Spacing[2] },
+    price: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: TEXT_PRIMARY },
+    unitsBadge: {
+        flexShrink: 0,
+        paddingHorizontal: Spacing[2],
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderCurve: "continuous",
+        backgroundColor: "#F3F4F6",
+    },
+    unitsBadgeText: { fontSize: 10, lineHeight: 14, color: "#6B7280" },
     reject: { marginTop: 2, fontSize: 11, lineHeight: 15, color: "#B42318" },
 
     // Physical `right` so the add button stays bottom-right in both languages.

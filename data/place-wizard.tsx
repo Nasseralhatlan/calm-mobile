@@ -58,7 +58,7 @@ const STEP_LABELS: Record<StepKey, { ar: string; en: string }> = {
     type: { ar: "النوع", en: "Type" },
     basics: { ar: "الاسم والوصف", en: "Title & description" },
     location: { ar: "المدينة والموقع", en: "City & location" },
-    pricing: { ar: "التسعير", en: "Pricing" },
+    pricing: { ar: "التسعير والوحدات", en: "Pricing & units" },
     amenities: { ar: "المرافق", en: "Amenities" },
     configure: { ar: "تفاصيل المرافق", en: "Amenity details" },
     photos: { ar: "الصور", en: "Photos" },
@@ -123,6 +123,9 @@ interface WizardState {
     maxGuests: number;
     rulesAr: string;
     rulesEn: string;
+    // Multi-unit editor (optional). Existing units keep their id (rename-safe);
+    // new rows have id:null. [] = single-unit place.
+    units: { id: string | null; name: string }[];
 
     selected: Record<string, AttrSelection>;
     attributeUploads: Record<string, UploadRow[]>;
@@ -163,6 +166,7 @@ function freshState(): WizardState {
         maxGuests: 1,
         rulesAr: DEFAULT_RULES_AR,
         rulesEn: DEFAULT_RULES_EN,
+        units: [],
         selected: {},
         attributeUploads: {},
         extraUploads: [],
@@ -641,6 +645,10 @@ export function PlaceWizardProvider({
                 location_url: s.locationUrl.trim() || null,
                 latitude: s.latitude,
                 longitude: s.longitude,
+                // Full desired state; drop blank rows. [] on a single-unit place.
+                units: s.units
+                    .map((u) => ({ id: u.id, name: u.name.trim() }))
+                    .filter((u) => u.name.length > 0),
             };
 
             if (kind !== "edit") payload.draft_id = s.draftId;
@@ -970,6 +978,8 @@ function hydrate(
         maxGuests: place.max_guests ?? 1,
         rulesAr: place.rules_ar ?? "",
         rulesEn: place.rules_en ?? "",
+        // Keep each id so renames don't detach existing bookings.
+        units: (place.units ?? []).map((u) => ({ id: u.id, name: u.name })),
         selected,
         attributeUploads,
         extraUploads,
