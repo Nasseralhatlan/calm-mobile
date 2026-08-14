@@ -1,5 +1,7 @@
 {
-  "CFBundleDisplayName": "كالم",
-  "CFBundleName": "كالم",
-  "NSPhotoLibraryUsageDescription": "يستخدم كالم صورك لتعيين صورة ملفك الشخصي."
+  "ios": {
+    "CFBundleDisplayName": "كالم",
+    "CFBundleName": "كالم",
+    "NSPhotoLibraryUsageDescription": "يستخدم كالم صورك لتعيين صورة ملفك الشخصي."
+  }
 }
