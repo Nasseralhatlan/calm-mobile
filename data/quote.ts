@@ -10,10 +10,12 @@ export function fetchQuote(
   checkIn: string,
   checkOut: string,
   guests?: number,
+  promoCode?: string,
 ): Promise<ApiQuote> {
   return getPlaceQuote(placeId, {
     check_in: checkIn,
     check_out: checkOut,
     guests,
+    promo_code: promoCode,
   });
 }

@@ -500,6 +500,30 @@ export default function RootLayout() {
                                                             }}
                                                         />
                                                         <Stack.Screen
+                                                            name="occasions"
+                                                            options={{
+                                                                headerShown: false,
+                                                                animation:
+                                                                    "slide_from_right",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="occasion-requests"
+                                                            options={{
+                                                                headerShown: false,
+                                                                animation:
+                                                                    "slide_from_right",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="occasion-request-info"
+                                                            options={{
+                                                                presentation:
+                                                                    "modal",
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
                                                             name="listing/[id]/amenities"
                                                             options={{
                                                                 presentation:

@@ -11,6 +11,8 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors, Radius, Spacing, fontFamilyFor } from '@/constants/theme';
 import { fetchQuote } from '@/data/quote';
 import { useUnavailableDates } from '@/hooks/use-unavailable-dates';
+import { useTrackView } from '@/hooks/use-track-view';
+import { AnalyticsEvent } from '@/lib/analytics';
 import { ApiError } from '@/lib/api';
 import { dateKey, rangeHasBlockedDay } from '@/lib/date-key';
 import { useLocale, useT } from '@/lib/i18n';
@@ -39,6 +41,8 @@ export default function PickDatesModal() {
   const { locale } = useLocale();
   const isRTL = locale === 'ar';
   const insets = useSafeAreaInsets();
+
+  useTrackView(AnalyticsEvent.viewDates, true, { place_id: id });
 
   const [range, setRange] = useState<DateRange>(() => ({
     start: startDate ? new Date(startDate) : null,

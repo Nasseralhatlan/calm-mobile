@@ -57,6 +57,9 @@ import {
     getCachedUnavailableDates,
 } from "@/data/unavailable-dates-cache";
 import { useListingForId } from "@/hooks/use-listing-for-id";
+import { useTrackView } from "@/hooks/use-track-view";
+import { PlaceSource, type PlaceSourceValue } from "@/constants/analytics-events";
+import { analytics, AnalyticsEvent } from "@/lib/analytics";
 import type { ApiQuote } from "@/lib/api";
 import { rangeHasBlockedDay } from "@/lib/date-key";
 import { formatTime12 } from "@/lib/format";
@@ -110,12 +113,15 @@ function ListingSkeleton() {
 }
 
 export default function ListingDetailScreen() {
-    const { id, startDate, endDate, preview } = useLocalSearchParams<{
+    const { id, startDate, endDate, preview, source } = useLocalSearchParams<{
         id: string;
         startDate?: string;
         endDate?: string;
         // "1" = host previewing their own (possibly unpublished) listing.
         preview?: string;
+        // Analytics: how the user reached this listing (home / results). Absent
+        // → they arrived via a deep link, so it counts as "external".
+        source?: string;
     }>();
     const isPreview = preview === "1";
     const router = useRouter();
@@ -133,6 +139,18 @@ export default function ListingDetailScreen() {
     const { listing, apiDetail } = isPreview ? hostPreview : normal;
     // Still fetching with nothing to paint → show a skeleton, not "not found".
     const activeLoading = isPreview ? hostPreview.loading : normal.loading;
+
+    // Analytics: view:place once the place is loaded (never for host preview).
+    // No in-app `source` param means a deep/share link → "external".
+    const placeSource: PlaceSourceValue =
+        source === PlaceSource.home || source === PlaceSource.results
+            ? source
+            : PlaceSource.external;
+    useTrackView(AnalyticsEvent.viewPlace, !!listing && !isPreview, {
+        place_id: id,
+        price_sar: listing ? Math.round(listing.pricing.nightly / 100) : undefined,
+        source: placeSource,
+    });
 
     // Preview: refresh when returning from the manage modal (a status/edit may
     // have changed), and bail back to the list if the place was just deleted
@@ -359,6 +377,13 @@ export default function ListingDetailScreen() {
             const vh = viewportHRef.current;
             const depth = ch > 0 ? Math.min(1, (y + vh) / ch) : 0;
             if (depth >= 0.6) addPlaceInterest(listing.id, "scroll", 8);
+            // Analytics: place scroll direction + reaching the bottom.
+            analytics.trackScroll("place", y);
+            if (depth >= 0.95) {
+                analytics.captureOnce(AnalyticsEvent.endPlace, listing.id, {
+                    place_id: listing.id,
+                });
+            }
         },
         [listing],
     );
@@ -468,6 +493,10 @@ export default function ListingDetailScreen() {
         // Draft/unpublished previews load via the host endpoint, not the public
         // one — forward the flag so the gallery can fetch it (else "not found").
         if (!isPreview) addPlaceInterest(listing.id, "viewall", 10);
+        analytics.capture(AnalyticsEvent.clickViewAll, {
+            section: section ? "space_images" : "photos",
+            place_id: listing.id,
+        });
         router.push({
             pathname: "/listing/[id]/photos",
             params: {
@@ -485,6 +514,10 @@ export default function ListingDetailScreen() {
     // dates we open the (now cache-warm) picker.
     const handleReserve = async () => {
         if (reserving) return;
+        analytics.capture(AnalyticsEvent.clickReserve, {
+            place_id: listing.id,
+            price_sar: Math.round(listing.pricing.nightly / 100),
+        });
         addPlaceInterest(listing.id, "reserve", 30, { intent: true });
         const placeId = listing.id;
 
@@ -559,7 +592,16 @@ export default function ListingDetailScreen() {
                         scrollY={scrollY}
                         bottomInset={CARD_OVERLAP + 4}
                         onPhotoPress={() => goToPhotos()}
-                        onSwipe={() => addPlaceInterest(listing.id, "swipe", 6)}
+                        onSwipe={() => {
+                            addPlaceInterest(listing.id, "swipe", 6);
+                            // scroll:photos — once per place per session (the
+                            // gallery screen also feeds this; first one wins).
+                            analytics.captureOnce(
+                                AnalyticsEvent.scrollPhotos,
+                                listing.id,
+                                { place_id: listing.id },
+                            );
+                        }}
                     />
                 </View>
 
@@ -661,12 +703,19 @@ export default function ListingDetailScreen() {
                         {showDescriptionMore ? (
                             <PressableScale
                                 haptic="select"
-                                onPress={() =>
+                                onPress={() => {
+                                    analytics.capture(
+                                        AnalyticsEvent.clickViewAll,
+                                        {
+                                            section: "description",
+                                            place_id: listing.id,
+                                        },
+                                    );
                                     router.push({
                                         pathname: "/listing/[id]/description",
                                         params: { id: listing.id },
-                                    })
-                                }
+                                    });
+                                }}
                                 style={styles.showMorePill}
                             >
                                 <ThemedText
@@ -1017,11 +1066,18 @@ export default function ListingDetailScreen() {
                         {amenityDisplay.length > 5 ? (
                             <PressableScale
                                 haptic="select"
-                                onPress={() =>
+                                onPress={() => {
+                                    analytics.capture(
+                                        AnalyticsEvent.clickViewAll,
+                                        {
+                                            section: "amenities",
+                                            place_id: listing.id,
+                                        },
+                                    );
                                     router.push(
                                         `/listing/${listing.id}/amenities`,
-                                    )
-                                }
+                                    );
+                                }}
                                 style={styles.showMorePill}
                             >
                                 <ThemedText
@@ -1353,11 +1409,20 @@ export default function ListingDetailScreen() {
                                                 </ThemedText>
                                                 <PressableScale
                                                     haptic="select"
-                                                    onPress={() =>
+                                                    onPress={() => {
+                                                        analytics.capture(
+                                                            AnalyticsEvent.clickViewAll,
+                                                            {
+                                                                section:
+                                                                    "reviews",
+                                                                place_id:
+                                                                    listing.id,
+                                                            },
+                                                        );
                                                         router.push(
                                                             `/listing/${listing.id}/reviews`,
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                 >
                                                     <ThemedText
                                                         style={[
@@ -1388,9 +1453,13 @@ export default function ListingDetailScreen() {
 
                         <PressableScale
                             haptic="select"
-                            onPress={() =>
-                                router.push(`/listing/${listing.id}/reviews`)
-                            }
+                            onPress={() => {
+                                analytics.capture(AnalyticsEvent.clickViewAll, {
+                                    section: "reviews",
+                                    place_id: listing.id,
+                                });
+                                router.push(`/listing/${listing.id}/reviews`);
+                            }}
                             style={[styles.showMorePill, styles.reviewsShowAll]}
                         >
                             <ThemedText
@@ -1519,6 +1588,9 @@ export default function ListingDetailScreen() {
                             <FloatingCircleButton
                                 onPress={() => {
                                     addPlaceInterest(listing.id, "share", 8);
+                                    analytics.capture(AnalyticsEvent.clickShare, {
+                                        place_id: listing.id,
+                                    });
                                     sharePlace(listing.id, t(listing.title));
                                 }}
                             >
@@ -1588,6 +1660,10 @@ export default function ListingDetailScreen() {
                 stayDays={hasDates ? (quote?.days ?? null) : null}
                 showWeekendNote={!hasDates && varies}
                 onPriceNotePress={() => {
+                    analytics.capture(AnalyticsEvent.clickViewAll, {
+                        section: "day_prices",
+                        place_id: listing.id,
+                    });
                     setDayPrices(listing.pricing.perDay);
                     router.push("/day-prices");
                 }}

@@ -421,6 +421,61 @@ export const getPlaceLists = (opts?: ApiRequestOptions) =>
 export const getMostLikedPlaces = (opts?: ApiRequestOptions) =>
     apiGet<ApiPlace[]>("/api/places/most-liked", opts);
 
+// Occasion service requests (lead capture from the Occasions wizard). The guest
+// tells us the occasion + what they need; our team follows up. `_other` fields
+// carry free-text when "other" is selected.
+export interface OccasionRequestPayload {
+    occasion_type: string;
+    occasion_type_other?: string | null;
+    needs: string[];
+    needs_other?: string | null;
+    guests: number;
+    // "have" = guest already has a place; "help" = wants us to find one.
+    venue_status?: "have" | "help" | null;
+    notes?: string | null;
+}
+// The backend nests the answers under `details` and strips skipped ones, so every
+// key here is optional — read defensively. `occasion_type_other` also lives here
+// (the guest's own words) when `occasion_type === "other"`.
+export interface ApiOccasionRequestDetails {
+    guests?: number;
+    needs?: string[];
+    needs_other?: string;
+    venue_status?: "have" | "help" | null;
+    notes?: string;
+    occasion_type_other?: string;
+}
+export interface ApiOccasionRequest {
+    id: string;
+    occasion_type: string;
+    details: ApiOccasionRequestDetails;
+    status: string;
+    // Already localized to the user's stored locale — no client dictionary needed.
+    status_label: string;
+    created_at: string;
+}
+// POST returns the created row (same shape as the list), so the app can prepend it
+// without refetching.
+export const createOccasionRequest = (
+    payload: OccasionRequestPayload,
+    opts?: ApiRequestOptions,
+) => apiPost<ApiOccasionRequest>("/api/occasion-requests", payload, opts);
+
+// The signed-in user's own requests, newest first (20/page).
+export const getOccasionRequests = (
+    params?: { page?: number; per_page?: number },
+    opts?: ApiRequestOptions,
+) => {
+    const qs = new URLSearchParams({
+        page: String(params?.page ?? 1),
+        per_page: String(params?.per_page ?? 20),
+    });
+    return apiGet<ApiPaginated<ApiOccasionRequest>>(
+        `/api/occasion-requests?${qs.toString()}`,
+        opts,
+    );
+};
+
 export const getPlace = (id: string, opts?: ApiRequestOptions) =>
     apiGet<ApiPlaceDetail>(`/api/places/${id}`, opts);
 
@@ -554,6 +609,8 @@ export interface ApiQuoteDay {
 
 export interface ApiQuotePricing {
     subtotal: number;
+    // Calm-funded promo discount off the stay (before VAT); 0 without a code.
+    discount?: number;
     // Service fee is now baked into the per-day price, so these may be absent.
     service_fee_percentage?: number;
     service_fee?: number;
@@ -577,11 +634,31 @@ export interface ApiQuote {
     unavailable_dates: string[];
     breakdown: ApiQuoteDay[];
     pricing: ApiQuotePricing;
+    // Null unless a promo_code was sent.
+    promo?: ApiQuotePromo | null;
+}
+
+// Stable refusal keys — the app maps them to localized copy.
+export type PromoRefusalReason =
+    | "not_found"
+    | "inactive"
+    | "not_started"
+    | "expired"
+    | "exhausted"
+    | "already_used"
+    | "min_stay";
+
+export interface ApiQuotePromo {
+    code: string;
+    applied: boolean;
+    reason: PromoRefusalReason | null;
+    // Major SAR units; present when reason === "min_stay".
+    min_stay?: number | null;
 }
 
 export const getPlaceQuote = (
     id: string,
-    params: { check_in: string; check_out: string; guests?: number },
+    params: { check_in: string; check_out: string; guests?: number; promo_code?: string },
     opts?: ApiRequestOptions,
 ) => {
     const qs = new URLSearchParams({
@@ -589,6 +666,7 @@ export const getPlaceQuote = (
         check_out: params.check_out,
     });
     if (params.guests != null) qs.set("guests", String(params.guests));
+    if (params.promo_code) qs.set("promo_code", params.promo_code);
     return apiGet<ApiQuote>(`/api/places/${id}/quote?${qs.toString()}`, opts);
 };
 
@@ -612,6 +690,9 @@ export interface ApiBookingPayment {
 
 export interface ApiBookingPricing {
     subtotal: number;
+    // Calm-funded promo discount (before VAT) and the code that gave it.
+    discount?: number;
+    promo_code?: string | null;
     vat_percentage: number;
     vat: number;
     total: number;
@@ -657,7 +738,7 @@ export interface ApiBooking {
 
 export const createBooking = (
     placeId: string,
-    body: { check_in: string; check_out: string; guests?: number },
+    body: { check_in: string; check_out: string; guests?: number; promo_code?: string },
     opts?: ApiRequestOptions,
 ) => apiPost<ApiBooking>(`/api/places/${placeId}/bookings`, body, opts);
 

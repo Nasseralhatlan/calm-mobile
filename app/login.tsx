@@ -38,6 +38,7 @@ import {
   type ApiCountry,
   type ApiOtpRequestResponse,
 } from "@/lib/api";
+import { analytics, AnalyticsEvent } from "@/lib/analytics";
 import { fireHaptic } from "@/lib/haptics";
 import { useLocale, useT } from "@/lib/i18n";
 
@@ -74,8 +75,12 @@ function secondsFromOtpResponse(
 export default function LoginModal() {
     const router = useRouter();
     // Optional post-login destination (e.g. "Become a host" → the add-place
-    // wizard). When set, we jump there on a successful sign-in.
-    const { next } = useLocalSearchParams<{ next?: string }>();
+    // wizard). When set, we jump there on a successful sign-in. `reason`
+    // customizes the welcome copy for the flow that sent the user here.
+    const { next, reason } = useLocalSearchParams<{
+        next?: string;
+        reason?: string;
+    }>();
     const t = useT();
     const { locale } = useLocale();
     const insets = useSafeAreaInsets();
@@ -95,6 +100,12 @@ export default function LoginModal() {
     useEffect(() => {
         if (!country && initialCountry) setCountry(initialCountry);
     }, [initialCountry, country, setCountry]);
+
+    // Login opened (never the phone number).
+    useEffect(() => {
+        analytics.capture(AnalyticsEvent.loginOpen, { reason: reason ?? "generic" });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const [phone, setPhone] = useState("");
     const [code, setCode] = useState("");
@@ -137,6 +148,7 @@ export default function LoginModal() {
         setError(null);
         try {
             const res = await requestOtp("phone", identifier);
+            analytics.capture(AnalyticsEvent.loginOtpSent);
             setStep("otp");
             setSecondsLeft(secondsFromOtpResponse(res));
             setTimeout(() => codeRef.current?.focus(), 120);
@@ -171,6 +183,7 @@ export default function LoginModal() {
 
     const submitOtp = async () => {
         if (!canVerify) return;
+        analytics.capture(AnalyticsEvent.loginOtpSubmit);
         Keyboard.dismiss();
         fireHaptic("forward");
         setBusy(true);
@@ -225,6 +238,22 @@ export default function LoginModal() {
     const m = Math.floor(secondsLeft / 60);
     const s = secondsLeft % 60;
     const timerStr = `${m}:${String(s).padStart(2, "0")}`;
+
+    // Welcome copy, tailored to why the user was sent to login.
+    const phoneTitle =
+        reason === "occasion"
+            ? t({ ar: "خطوة أخيرة", en: "One last step" })
+            : t({ ar: "حياك الله في كالم", en: "Welcome to Calm" });
+    const phoneSubtitle =
+        reason === "occasion"
+            ? t({
+                  ar: "سجّل دخولك لإرسال تفاصيل مناسبتك، وسيتواصل معك فريقنا للتخطيط لها معك.",
+                  en: "Sign in to send your occasion details, and our team will reach out to plan it with you.",
+              })
+            : t({
+                  ar: "سجّل دخولك لاكتشاف أجمل الوجهات، وإدارة حجوزاتك بكل سهولة",
+                  en: "Sign in to discover top venues and manage your bookings.",
+              });
 
     return (
         <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
@@ -284,10 +313,7 @@ export default function LoginModal() {
                                     },
                                 ]}
                             >
-                                {t({
-                                    ar: "حياك الله في كالم",
-                                    en: "Welcome to Calm",
-                                })}
+                                {phoneTitle}
                             </ThemedText>
                             <ThemedText
                                 style={[
@@ -300,10 +326,7 @@ export default function LoginModal() {
                                     },
                                 ]}
                             >
-                                {t({
-                                    ar: "سجّل دخولك لاكتشاف أجمل الوجهات، وإدارة حجوزاتك بكل سهولة",
-                                    en: "Sign in to discover top venues and manage your bookings.",
-                                })}
+                                {phoneSubtitle}
                             </ThemedText>
 
                             <View style={styles.phoneRow}>

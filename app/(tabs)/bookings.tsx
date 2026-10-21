@@ -1,6 +1,6 @@
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     FlatList,
@@ -24,6 +24,9 @@ import { LiveDot } from "@/components/live-dot";
 import { PressableScale } from "@/components/pressable-scale";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { ThemedText } from "@/components/themed-text";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import { useTrackView } from "@/hooks/use-track-view";
+import { AnalyticsEvent } from "@/lib/analytics";
 import { Colors, fontFamilyFor, Spacing } from "@/constants/theme";
 import { useAuthState } from "@/data/auth-state";
 import { bookingStatusView } from "@/data/booking-status";
@@ -116,6 +119,8 @@ export default function BookingsScreen() {
     const router = useRouter();
     const { isAuthed } = useAuthState();
     const { height: windowH } = useWindowDimensions();
+
+    useTrackView(AnalyticsEvent.viewBookings);
 
     const headerHeight = insets.top + 70;
 
@@ -283,6 +288,53 @@ export default function BookingsScreen() {
               }
             : null;
 
+    // Entry into the occasion-requests list (shown at the top of the bookings feed).
+    const occasionsEntry = (
+        <PressableScale
+            onPress={() => router.push("/occasion-requests" as Href)}
+            scaleTo={0.985}
+            haptic="forward"
+            style={[styles.occEntry, { flexDirection: "row" }]}
+        >
+            <View style={styles.occIcon}>
+                <ThemedText style={styles.occEmoji}>🎉</ThemedText>
+            </View>
+            <View style={styles.occText}>
+                <ThemedText
+                    numberOfLines={1}
+                    style={[
+                        styles.occTitle,
+                        {
+                            fontFamily: fontFamilyFor("bold", locale),
+                            textAlign: "left",
+                            writingDirection: isRTL ? "rtl" : "ltr",
+                        },
+                    ]}
+                >
+                    {t({ ar: "طلبات المناسبات", en: "Occasion requests" })}
+                </ThemedText>
+                <ThemedText
+                    numberOfLines={1}
+                    style={[
+                        styles.occSub,
+                        {
+                            fontFamily: fontFamilyFor("regular", locale),
+                            textAlign: "left",
+                            writingDirection: isRTL ? "rtl" : "ltr",
+                        },
+                    ]}
+                >
+                    {t({ ar: "تابع حالة طلباتك", en: "Track your requests" })}
+                </ThemedText>
+            </View>
+            <IconSymbol
+                name={isRTL ? "chevron.left" : "chevron.right"}
+                size={16}
+                color={Colors.light.textMuted}
+            />
+        </PressableScale>
+    );
+
     const isEmpty = rows.length === 0;
     // Height of the visible area between the header and the tab bar, so the empty
     // state sits centered there and bounces with the pull (never rests off-screen).
@@ -326,6 +378,11 @@ export default function BookingsScreen() {
                         )
                     }
                     ItemSeparatorComponent={RowGap}
+                    ListHeaderComponent={
+                        <View style={{ marginBottom: Spacing[3] }}>
+                            {occasionsEntry}
+                        </View>
+                    }
                     showsVerticalScrollIndicator={false}
                     // flex:1 so the list always fills the screen (so an empty list is still
                     // pull-to-refreshable); content scrolling is unchanged.
@@ -615,6 +672,34 @@ const styles = StyleSheet.create({
         paddingHorizontal: Spacing[5],
     },
     list: { flex: 1 },
+
+    occEntry: {
+        alignItems: "center",
+        gap: Spacing[3],
+        padding: Spacing[4],
+        borderRadius: 18,
+        borderCurve: "continuous",
+        backgroundColor: "#FFFFFF",
+        borderWidth: 0.5,
+        borderColor: "#F0F0F0",
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.05,
+        shadowRadius: 14,
+        elevation: 2,
+    },
+    occIcon: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#FEF0EE",
+    },
+    occEmoji: { fontSize: 22, lineHeight: 28 },
+    occText: { flex: 1, gap: 2 },
+    occTitle: { fontSize: 15, lineHeight: 20, color: Colors.light.text },
+    occSub: { fontSize: 12, lineHeight: 16, color: Colors.light.textMuted },
     sepRow: {
         alignItems: "center",
         gap: Spacing[3],

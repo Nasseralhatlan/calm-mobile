@@ -16,6 +16,7 @@ import { Colors, fontFamilyFor } from "@/constants/theme";
 import { useLikes } from "@/data/likes";
 import { getPhotoViewer } from "@/data/photo-viewer";
 import { addPlaceInterest } from "@/data/place-interest";
+import { analytics, AnalyticsEvent } from "@/lib/analytics";
 import { useLocale, useT } from "@/lib/i18n";
 import { sharePlace } from "@/lib/share";
 
@@ -64,7 +65,14 @@ export default function PhotoViewerScreen() {
             const i = viewableItems[0]?.index;
             if (i != null) {
                 setIndex(toLogicalRef.current(i));
-                if (cfg?.placeId) addPlaceInterest(cfg.placeId, "swipe", 6);
+                if (cfg?.placeId) {
+                    addPlaceInterest(cfg.placeId, "swipe", 6);
+                    analytics.captureOnce(
+                        AnalyticsEvent.scrollPhotos,
+                        `viewer:${cfg.placeId}`,
+                        { place_id: cfg.placeId, surface: "viewer" },
+                    );
+                }
             }
         },
     ).current;

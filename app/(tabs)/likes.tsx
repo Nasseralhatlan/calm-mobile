@@ -30,6 +30,9 @@ import {
 import { useLikes } from "@/data/likes";
 import { adaptApiPlaceToListing } from "@/data/place-adapter";
 import type { Listing } from "@/data/types";
+import { PlaceSource } from "@/constants/analytics-events";
+import { useTrackView } from "@/hooks/use-track-view";
+import { AnalyticsEvent } from "@/lib/analytics";
 import { getFavorites, type ApiPlace } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n";
 import { STR } from "@/lib/strings";
@@ -49,6 +52,8 @@ export default function LikesScreen() {
     const isRTL = locale === "ar";
     const insets = useSafeAreaInsets();
     const { isAuthed } = useAuthState();
+
+    useTrackView(AnalyticsEvent.viewFavorites);
     const { isLiked } = useLikes();
 
     const headerHeight = insets.top + 70;
@@ -224,7 +229,9 @@ export default function LikesScreen() {
                 <FlatList
                     data={visible as Listing[]}
                     keyExtractor={(l) => l.id}
-                    renderItem={({ item }) => <ListingCard listing={item} />}
+                    renderItem={({ item }) => (
+                        <ListingCard listing={item} source={PlaceSource.home} />
+                    )}
                     showsVerticalScrollIndicator={false}
                     // flex:1 so the list always fills the screen (so an empty list is still
                     // pull-to-refreshable); content scrolling is unchanged.

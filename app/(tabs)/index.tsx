@@ -1,6 +1,6 @@
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
     FlatList,
@@ -21,6 +21,7 @@ import { IbanReminder } from "@/components/host/iban-reminder";
 import { MagnifierIcon } from "@/components/icons/magnifier-icon";
 import { SearchPlusIcon } from "@/components/icons/search-plus-icon";
 import { SwitchIcon } from "@/components/icons/switch-icon";
+import { OccasionsCard } from "@/components/occasions-card";
 import { PlaceCardCompact } from "@/components/place-card-compact";
 import { PressableScale } from "@/components/pressable-scale";
 import { ThemedText } from "@/components/themed-text";
@@ -38,6 +39,8 @@ import { useAuthState } from "@/data/auth-state";
 import { invalidatePlaceCaches } from "@/data/caches";
 import { useHomeData, useHomeRefresh } from "@/data/home";
 import { setPlaceList } from "@/data/place-list";
+import { useTrackView } from "@/hooks/use-track-view";
+import { analytics, AnalyticsEvent } from "@/lib/analytics";
 import type { ApiPlace, ApiPlaceType } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n";
 
@@ -47,6 +50,10 @@ export default function ExploreScreen() {
     const { locale, isRTL } = useLocale();
     const router = useRouter();
     const insets = useSafeAreaInsets();
+
+    // Analytics: home shown (fires on the screen itself, not the tab tap).
+    useTrackView(AnalyticsEvent.viewHome);
+
     const headerHeight = insets.top + 132;
     // Give the refresh spinner breathing room below the header (and above the
     // content) instead of being glued to the header's edge.
@@ -70,11 +77,25 @@ export default function ExploreScreen() {
         setRefreshing(false);
     }, [refreshHome]);
 
-    const openSearch = (typeId?: string) => {
+    const openSearch = (typeId?: string, source?: string) => {
+        const params: Record<string, string> = {};
+        if (typeId) params.typeId = typeId;
+        if (source) params.source = source;
         router.push(
-            typeId ? { pathname: "/search", params: { typeId } } : "/search",
+            Object.keys(params).length
+                ? { pathname: "/search", params }
+                : "/search",
         );
     };
+
+    const openCategory = (typeId?: string) => {
+        if (typeId)
+            analytics.capture(AnalyticsEvent.clickCategory, { type: typeId });
+        openSearch(typeId, "home_category");
+    };
+
+    // New route → cast until the dev server regenerates typed-route defs.
+    const openOccasions = () => router.push("/occasions" as Href);
 
     const { user, isAuthed } = useAuthState();
     const isHost = user?.is_host === true;
@@ -116,7 +137,7 @@ export default function ExploreScreen() {
                         <PressableScale
                             scaleTo={0.97}
                             haptic="select"
-                            onPress={() => openSearch()}
+                            onPress={() => openSearch(undefined, "home_pill")}
                             style={styles.searchPill}
                         >
                             <MagnifierIcon
@@ -147,6 +168,10 @@ export default function ExploreScreen() {
 
             <ScrollView
                 showsVerticalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onScroll={(e) =>
+                    analytics.trackScroll("home", e.nativeEvent.contentOffset.y)
+                }
                 // Translucent header overlaps the scroll; on iOS the refresh
                 // spinner must sit below it (contentInset), on Android we pad +
                 // offset the progress view.
@@ -180,6 +205,7 @@ export default function ExploreScreen() {
                     <View style={styles.greetingWrap}>
                         <ThemedText
                             variant="title"
+                            numberOfLines={1}
                             style={[
                                 {
                                     ...styles.greeting,
@@ -193,7 +219,21 @@ export default function ExploreScreen() {
                                 en: `Hello, ${firstName}`,
                             })}
                         </ThemedText>
+                        <View style={styles.newBadge}>
+                            <ThemedText
+                                style={[
+                                    styles.newBadgeText,
+                                    { fontFamily: fontFamilyFor("bold", locale) },
+                                ]}
+                            >
+                                {t({ ar: "جديد", en: "New" })}
+                            </ThemedText>
+                        </View>
                     </View>
+                </EntranceItem>
+
+                <EntranceItem delay={72} style={styles.occasionCardWrap}>
+                    <OccasionsCard onPress={openOccasions} />
                 </EntranceItem>
 
                 {isAuthed && isHost ? (
@@ -260,10 +300,25 @@ export default function ExploreScreen() {
                     <HomeResumeCard />
                 </EntranceItem>
 
+                <EntranceItem delay={110} style={styles.bookTitleWrap}>
+                    <ThemedText
+                        style={[
+                            styles.bookTitle,
+                            {
+                                fontFamily: fontFamilyFor("bold", locale),
+                                textAlign: "left",
+                                writingDirection: isRTL ? "rtl" : "ltr",
+                            },
+                        ]}
+                    >
+                        {t({ ar: "احجز الأماكن", en: "Book places" })}
+                    </ThemedText>
+                </EntranceItem>
+
                 <CategoriesGrid
                     placeTypes={placeTypes}
                     isRTL={isRTL}
-                    onPress={openSearch}
+                    onPress={openCategory}
                 />
 
                 {lists.map((list, idx) => (
@@ -287,7 +342,7 @@ export default function ExploreScreen() {
                 <EntranceItem delay={950} from={16}>
                     <PressableScale
                         scaleTo={0.95}
-                        onPress={() => openSearch()}
+                        onPress={() => openSearch(undefined, "home_fab")}
                         haptic="forward"
                         style={styles.fab}
                     >
@@ -406,6 +461,7 @@ function PlacesSection({
     }).current;
 
     const openAll = () => {
+        analytics.capture(AnalyticsEvent.clickViewAll, { section: "home_list" });
         setPlaceList({ title, places });
         router.push("/place-list");
     };
@@ -581,11 +637,34 @@ const styles = StyleSheet.create({
     },
 
     greetingWrap: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: Spacing[2],
         paddingHorizontal: Spacing[5],
         paddingTop: Spacing[2],
         marginTop: Spacing[5],
     },
-    greeting: { fontSize: 16, lineHeight: 22 },
+    greeting: { flexShrink: 1, fontSize: 16, lineHeight: 22 },
+
+    // "New" badge on the greeting row, opposite the "Hello" text.
+    newBadge: {
+        flexShrink: 0,
+        backgroundColor: Colors.light.coral,
+        paddingHorizontal: Spacing[2] + 2,
+        paddingVertical: 3,
+        borderRadius: 999,
+        borderCurve: "continuous",
+    },
+    newBadgeText: { fontSize: 11, lineHeight: 15, color: "#FFFFFF" },
+
+    occasionCardWrap: { marginTop: Spacing[4] },
+    bookTitleWrap: {
+        paddingHorizontal: Spacing[5],
+        marginTop: Spacing[8],
+        marginBottom: Spacing[4],
+    },
+    bookTitle: { fontSize: 18, lineHeight: 24, color: Colors.light.text },
 
     hostBlock: {
         paddingHorizontal: Spacing[5],
@@ -619,7 +698,6 @@ const styles = StyleSheet.create({
     },
 
     grid: {
-        marginTop: Spacing[6],
         paddingHorizontal: Spacing[5],
         flexDirection: "row",
         gap: TILE_GAP,

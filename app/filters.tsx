@@ -10,6 +10,7 @@ import { ThemedText } from '@/components/themed-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors, Spacing, fontFamilyFor } from '@/constants/theme';
 import { getAppliedFilters, patchAppliedFilters } from '@/data/search-filters';
+import { analytics, AnalyticsEvent } from '@/lib/analytics';
 import { getPlaceFilters, type ApiPlaceFilters } from '@/lib/api';
 import { formatSar } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
@@ -114,12 +115,23 @@ export default function FiltersModal() {
 
   const apply = () => {
     const bounds = filters?.price;
+    const pMin = bounds && priceMin != null && priceMin > bounds.min ? priceMin : null;
+    const pMax = bounds && priceMax != null && priceMax < bounds.max ? priceMax : null;
+    analytics.capture(AnalyticsEvent.filterApply, {
+      city_id: getAppliedFilters().cityId,
+      place_type_ids: types.join(","),
+      city_area_ids: areas.join(","),
+      amenity_ids: amenities.join(","),
+      price_min: pMin,
+      price_max: pMax,
+      guests: guests ?? null,
+    });
     patchAppliedFilters({
       typeIds: types,
       areaIds: areas,
       amenityIds: amenities,
-      priceMin: bounds && priceMin != null && priceMin > bounds.min ? priceMin : null,
-      priceMax: bounds && priceMax != null && priceMax < bounds.max ? priceMax : null,
+      priceMin: pMin,
+      priceMax: pMax,
       guests,
     });
     router.back();
@@ -148,7 +160,15 @@ export default function FiltersModal() {
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.header}>
-          <PressableScale onPress={() => router.back()} scaleTo={0.88} haptic="back" style={styles.closeBtn}>
+          <PressableScale
+            onPress={() => {
+              analytics.capture(AnalyticsEvent.filterClose);
+              router.back();
+            }}
+            scaleTo={0.88}
+            haptic="back"
+            style={styles.closeBtn}
+          >
             <IconSymbol name="xmark" size={18} color={TEXT_PRIMARY} />
           </PressableScale>
           <View style={styles.titleCenter} pointerEvents="none">

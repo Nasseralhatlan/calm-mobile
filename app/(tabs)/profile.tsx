@@ -30,6 +30,8 @@ import {
 } from "@/constants/theme";
 import { useAuthState } from "@/data/auth-state";
 import { setConfirm } from "@/data/confirm-dialog";
+import { useTrackView } from "@/hooks/use-track-view";
+import { AnalyticsEvent } from "@/lib/analytics";
 import {
     LOCALE_SWITCHING_ENABLED,
     useLocale,
@@ -124,6 +126,8 @@ export default function ProfileScreen() {
     const { isAuthed, user, signOut, updateUser } = useAuthState();
     const segments = useSegments();
     const insets = useSafeAreaInsets();
+
+    useTrackView(AnalyticsEvent.viewAccount);
     const tabBarHeight = insets.bottom * 0.75 + 64;
 
     // The route is the source of truth — if the user is physically inside the

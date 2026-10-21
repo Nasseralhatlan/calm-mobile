@@ -36,6 +36,8 @@ import {
     checkInInstant,
     checkOutInstant,
 } from "@/lib/booking-time";
+import { useTrackView } from "@/hooks/use-track-view";
+import { analytics, AnalyticsEvent } from "@/lib/analytics";
 import { useCountdown } from "@/lib/countdown";
 import {
     addDaysIso,
@@ -88,6 +90,11 @@ export default function BookingInfoScreen() {
     const [docError, setDocError] = useState<string | null>(null);
     const isPending = booking?.status === "pending_payment";
     const expiry = useCountdown(isPending ? booking?.expires_at : null);
+
+    // Analytics: booking status screen shown.
+    useTrackView(AnalyticsEvent.viewStatus, !!booking, {
+        booking_reference: booking?.reference,
+    });
 
     // Live phase (confirmed only): upcoming → counts down to check-in, ongoing →
     // counts down to check-out. Hook runs unconditionally to keep hook order.
@@ -153,6 +160,11 @@ export default function BookingInfoScreen() {
             guests: String(booking.guests ?? ""),
             total: String(booking.pricing.total),
         };
+        // Analytics: re-attempting payment on a pending booking.
+        analytics.capture(AnalyticsEvent.clickPay, {
+            booking_reference: booking.reference,
+            total_sar: booking.pricing.total,
+        });
         router.back();
         requestAnimationFrame(() =>
             router.push({ pathname: "/booking/[id]/pay", params }),
@@ -602,6 +614,20 @@ export default function BookingInfoScreen() {
                         label={t({ ar: "الإجمالي الفرعي", en: "Subtotal" })}
                         value={formatSar(p.subtotal)}
                     />
+                    {p.discount ? (
+                        <>
+                            <View style={styles.divider} />
+                            <Row
+                                label={`${t({ ar: "خصم", en: "Promo" })}${p.promo_code ? ` · ${p.promo_code}` : ""}`}
+                                value={`− ${formatSar(p.discount)}`}
+                            />
+                            <View style={styles.divider} />
+                            <Row
+                                label={t({ ar: "بعد الخصم", en: "After discount" })}
+                                value={formatSar(Math.round((p.subtotal - p.discount) * 100) / 100)}
+                            />
+                        </>
+                    ) : null}
                     <View style={styles.divider} />
                     <Row
                         label={`${t({ ar: "ضريبة القيمة المضافة", en: "VAT" })} (${p.vat_percentage}%)`}

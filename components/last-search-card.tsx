@@ -239,6 +239,8 @@ const FRAME_IMG = 66;
 const styles = StyleSheet.create({
     wrap: {
         paddingHorizontal: Spacing[5],
+        // Breathing room from the Occasions card sitting directly above.
+        marginTop: Spacing[5],
     },
     clearRow: {
         // Clear chip at the far (trailing) end — right in LTR, left in RTL.

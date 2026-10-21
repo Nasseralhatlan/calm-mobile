@@ -25,6 +25,7 @@ import { Colors, Spacing, fontFamilyFor } from '@/constants/theme';
 import { useHomeData } from '@/data/home';
 import { saveLastSearch } from '@/data/last-search';
 import { setAppliedFilters } from '@/data/search-filters';
+import { analytics, AnalyticsEvent } from '@/lib/analytics';
 import { useSelectedCity } from '@/data/selected-city';
 import type { ApiCity, ApiCityArea, ApiPlaceType } from '@/lib/api';
 import { dateKey } from '@/lib/date-key';
@@ -40,7 +41,16 @@ export default function SearchModal() {
   const t = useT();
   const insets = useSafeAreaInsets();
 
-  const { typeId } = useLocalSearchParams<{ typeId?: string }>();
+  const { typeId, source } = useLocalSearchParams<{
+    typeId?: string;
+    source?: string;
+  }>();
+
+  // Search opened (source = where the user tapped in from).
+  useEffect(() => {
+    analytics.capture(AnalyticsEvent.searchOpen, { source: source ?? "unknown" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const home = useHomeData();
   const placeTypes = useMemo<ApiPlaceType[]>(() => home?.placeTypes ?? [], [home?.placeTypes]);
   const { city: defaultCity } = useSelectedCity();
@@ -105,6 +115,7 @@ export default function SearchModal() {
   }, [expanded, availableAreas.length]);
 
   const close = () => {
+    analytics.capture(AnalyticsEvent.searchClose);
     scale.value = withTiming(0.96, { duration: 220, easing: Easing.in(Easing.cubic) });
     overlay.value = withTiming(
       0,
@@ -153,6 +164,17 @@ export default function SearchModal() {
       checkIn,
       checkOut,
     };
+    analytics.capture(AnalyticsEvent.searchSubmit, {
+      city_id: filters.cityId,
+      place_type_ids: filters.typeIds.join(","),
+      city_area_ids: filters.areaIds.join(","),
+      amenity_ids: "",
+      price_min: null,
+      price_max: null,
+      guests: null,
+      check_in: checkIn,
+      check_out: checkOut,
+    });
     setAppliedFilters(filters);
     // Remember it locally so the home screen can offer to resume this search.
     void saveLastSearch({

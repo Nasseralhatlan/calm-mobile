@@ -13,6 +13,7 @@ import { Colors, Spacing, fontFamilyFor } from "@/constants/theme";
 import { adaptApiPlaceToListing } from "@/data/place-adapter";
 import { getPlaceList } from "@/data/place-list";
 import type { Listing } from "@/data/types";
+import { PlaceSource } from "@/constants/analytics-events";
 import { useLocale } from "@/lib/i18n";
 
 const HEADER_ROW_HEIGHT = 52;
@@ -39,7 +40,9 @@ export default function PlaceListScreen() {
       <FlashList
         data={listings}
         keyExtractor={(l) => l.id}
-        renderItem={({ item }) => <ListingCard listing={item} />}
+        renderItem={({ item }) => (
+            <ListingCard listing={item} source={PlaceSource.home} />
+        )}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingTop: headerHeight + Spacing[4],

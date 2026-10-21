@@ -15,6 +15,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors, Spacing, fontFamilyFor } from '@/constants/theme';
 import { getTopInterest, type PlaceInterest } from '@/data/place-interest';
 import { clearResume } from '@/data/resume';
+import { PlaceSource } from '@/constants/analytics-events';
 import { useLocale, useT } from '@/lib/i18n';
 
 export function InterestCard() {
@@ -71,7 +72,10 @@ export function InterestCard() {
     t({ ar: 'تابع من حيث توقفت', en: 'Pick up where you left off' });
 
   const open = () => {
-    router.push(`/listing/${item.placeId}`);
+    router.push({
+      pathname: '/listing/[id]',
+      params: { id: item.placeId, source: PlaceSource.home },
+    });
   };
 
   const finishClear = () => {

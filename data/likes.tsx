@@ -10,6 +10,7 @@ import {
 
 import { useAuthState } from '@/data/auth-state';
 import { markFavoritesStale } from '@/data/favorites-cache';
+import { analytics, AnalyticsEvent } from '@/lib/analytics';
 import { likePlace, unlikePlace } from '@/lib/api';
 
 interface LikesContextValue {
@@ -52,6 +53,7 @@ export function LikesProvider({ children }: { children: ReactNode }) {
         return;
       }
       const next = !currentLiked;
+      analytics.capture(AnalyticsEvent.clickLike, { place_id: id, liked: next });
       set(id, next); // optimistic
       // The favorites list changed — force a refetch next time it's opened.
       markFavoritesStale();

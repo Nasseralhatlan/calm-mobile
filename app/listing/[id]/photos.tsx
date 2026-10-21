@@ -31,6 +31,7 @@ import { useLikes } from "@/data/likes";
 import { setPhotoViewer, type PhotoViewerItem } from "@/data/photo-viewer";
 import { addPlaceInterest } from "@/data/place-interest";
 import { useListingForId } from "@/hooks/use-listing-for-id";
+import { analytics, AnalyticsEvent } from "@/lib/analytics";
 import { useLocale, useT } from "@/lib/i18n";
 import { setAspect } from "@/lib/photo-aspect-cache";
 import { sharePlace } from "@/lib/share";
@@ -166,9 +167,17 @@ export default function ListingPhotosScreen() {
             }
             // Scrolling the gallery is an interest signal (counts once/session).
             if (y > 240) addPlaceInterest(id, "galleryScroll", 8);
+            // scroll:photos — once per place per session (guests only).
+            if (!isPreview && y > 8) {
+                analytics.captureOnce(AnalyticsEvent.scrollPhotos, id, {
+                    place_id: id,
+                    surface: "gallery",
+                });
+            }
+            if (!isPreview) analytics.trackScroll("gallery", y);
             lastY.current = y;
         },
-        [collapsed, id],
+        [collapsed, id, isPreview],
     );
 
     // On scroll-down we collapse the section navigator (NOT the header row): it
@@ -322,6 +331,8 @@ export default function ListingPhotosScreen() {
 
     const openViewer = (index: number) => {
         addPlaceInterest(listing.id, "preview", 10);
+        if (!isPreview)
+            analytics.capture(AnalyticsEvent.photoOpen, { place_id: listing.id });
         setPhotoViewer({
             items: allPhotos,
             index,
@@ -451,6 +462,16 @@ export default function ListingPhotosScreen() {
                 showsVerticalScrollIndicator={false}
                 onScroll={onScroll}
                 scrollEventThrottle={16}
+                onEndReachedThreshold={0.3}
+                onEndReached={() => {
+                    // end:photos — reached the last photo (all rows are loaded),
+                    // once per place per session (guests only).
+                    if (!isPreview) {
+                        analytics.captureOnce(AnalyticsEvent.endPhotos, id, {
+                            place_id: id,
+                        });
+                    }
+                }}
                 contentContainerStyle={{
                     paddingTop: navTop + Spacing[2],
                     paddingBottom: insets.bottom + Spacing[6],

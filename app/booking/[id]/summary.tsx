@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StarIcon } from '@/components/icons/star-icon';
 import { PressableScale } from '@/components/pressable-scale';
+import { PromoCodeField } from '@/components/promo-code-field';
 import { Spinner } from '@/components/spinner';
 import { ThemedText } from '@/components/themed-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -15,7 +16,9 @@ import { setConfirm } from '@/data/confirm-dialog';
 import { clearInterest } from '@/data/place-interest';
 import { fetchQuote } from '@/data/quote';
 import { useListingForId } from '@/hooks/use-listing-for-id';
-import { ApiError, createBooking, type ApiQuote } from '@/lib/api';
+import { useTrackView } from '@/hooks/use-track-view';
+import { analytics, AnalyticsEvent } from '@/lib/analytics';
+import { ApiError, createBooking, type ApiQuote, type ApiQuotePromo } from '@/lib/api';
 import { addDaysIso, formatDateTime, formatSar } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
 
@@ -45,8 +48,85 @@ export default function BookingSummaryScreen() {
   // login modal and come back authed, we resume straight to payment.
   const resumeAfterLogin = useRef(false);
 
+  // Keyboard height, so the promo field can scroll above it. Padded on both
+  // platforms — with Android edge-to-edge the window doesn't resize either.
+  // The pay footer hides while it's open so it can't sit on top of the field.
+  const scrollRef = useRef<ScrollView>(null);
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s = Keyboard.addListener(showEvt, (e) => {
+      setKb(e.endCoordinates.height);
+      requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+    });
+    const h = Keyboard.addListener(hideEvt, () => setKb(0));
+    return () => {
+      s.remove();
+      h.remove();
+    };
+  }, []);
+
   // Quotes are never cached — always fetch a fresh price/availability on mount.
   const [quote, setQuote] = useState<ApiQuote | null>(null);
+
+  // Promo code: re-quoted server-side (the source of truth for the discount).
+  const [promoCode, setPromoCode] = useState<string | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+
+  const promoRefusal = (promo: ApiQuotePromo | null | undefined): string => {
+    switch (promo?.reason) {
+      case 'not_found':
+        return t({ ar: 'الكود غير صحيح.', en: "That code isn't valid." });
+      case 'inactive':
+      case 'expired':
+        return t({ ar: 'انتهت صلاحية هذا الكود.', en: 'This code has expired.' });
+      case 'not_started':
+        return t({ ar: 'هذا الكود غير مفعّل بعد.', en: "This code isn't active yet." });
+      case 'exhausted':
+        return t({ ar: 'تم استخدام هذا الكود بالكامل.', en: 'This code has been fully used.' });
+      case 'already_used':
+        return t({ ar: 'سبق أن استخدمت هذا الكود.', en: "You've already used this code." });
+      case 'min_stay':
+        return promo.min_stay
+          ? t({
+              ar: `يتطلب هذا الكود إقامة بقيمة ${formatSar(promo.min_stay)} على الأقل.`,
+              en: `This code needs a stay of at least ${formatSar(promo.min_stay)}.`,
+            })
+          : t({ ar: 'قيمة الإقامة أقل من الحد الأدنى لهذا الكود.', en: "This stay is below the code's minimum." });
+      default:
+        return t({ ar: 'تعذر تطبيق الكود.', en: "Couldn't apply this code." });
+    }
+  };
+
+  const applyPromo = async (code: string) => {
+    if (!id || !checkIn || !checkOut) return;
+    setPromoBusy(true);
+    setPromoError(null);
+    try {
+      const q = await fetchQuote(id, checkIn, checkOut, undefined, code);
+      setQuote(q);
+      if (q.promo?.applied) {
+        setPromoCode(q.promo.code);
+        analytics.capture(AnalyticsEvent.applyPromoCode, { place_id: id, code: q.promo.code });
+      } else {
+        setPromoCode(null);
+        setPromoError(promoRefusal(q.promo));
+      }
+    } catch {
+      setPromoError(t({ ar: 'تعذر التحقق من الكود، حاول مجدداً.', en: "Couldn't check the code, try again." }));
+    } finally {
+      setPromoBusy(false);
+    }
+  };
+
+  const removePromo = () => {
+    setPromoCode(null);
+    setPromoError(null);
+    if (!id || !checkIn || !checkOut) return;
+    fetchQuote(id, checkIn, checkOut).then(setQuote).catch(() => {});
+  };
 
   useEffect(() => {
     if (!id || !checkIn || !checkOut) return;
@@ -60,6 +140,13 @@ export default function BookingSummaryScreen() {
       cancelled = true;
     };
   }, [id, checkIn, checkOut]);
+
+  // Analytics: checkout shown, once the quote (total + nights) has loaded.
+  useTrackView(AnalyticsEvent.viewCheckout, !!quote, {
+    place_id: id,
+    total_sar: quote?.pricing.total,
+    nights: quote?.days,
+  });
 
   if (!listing) {
     return (
@@ -94,6 +181,7 @@ export default function BookingSummaryScreen() {
 
   const requestLeave = () => {
     if (processing) return;
+    analytics.capture(AnalyticsEvent.checkoutCancel, { place_id: id });
     setConfirm({
       title: t({ ar: 'هل تريد المغادرة؟', en: 'Leave checkout?' }),
       message: t({
@@ -122,6 +210,7 @@ export default function BookingSummaryScreen() {
 
   const onContinue = async () => {
     if (!canPay || !checkIn || !checkOut || processing) return;
+    analytics.capture(AnalyticsEvent.clickContinueCheckout, { place_id: id });
     if (!isAuthed) {
       resumeAfterLogin.current = true;
       router.push('/login');
@@ -140,6 +229,13 @@ export default function BookingSummaryScreen() {
         check_in: checkIn,
         check_out: checkOut,
         guests: guestsToSend,
+        ...(promoCode ? { promo_code: promoCode } : {}),
+      });
+
+      // Analytics: proceeding to pay for this (now-created) booking.
+      analytics.capture(AnalyticsEvent.clickPay, {
+        booking_reference: booking.reference,
+        total_sar: booking.pricing.total,
       });
 
       // It's now a real (pending) booking in the Bookings tab — drop the local
@@ -163,8 +259,18 @@ export default function BookingSummaryScreen() {
         },
       });
     } catch (e) {
+      const promoRejected =
+        e instanceof ApiError &&
+        !!(e.payload as { errors?: Record<string, string[]> } | undefined)?.errors?.promo_code;
       if (e instanceof ApiError && e.status === 401) {
         router.push('/login');
+      } else if (promoRejected) {
+        // The code stopped applying between quote and book (last use taken,
+        // expired) — drop it and re-quote at full price before they retry.
+        removePromo();
+        setPromoError(
+          t({ ar: 'لم يعد هذا الكود صالحاً — تم تحديث السعر.', en: 'That code no longer applies — the price was updated.' }),
+        );
       } else if (e instanceof ApiError) {
         // Surface the specific field error from a 422 instead of the generic
         // "Validation failed", so it's clear what the backend rejected.
@@ -216,10 +322,12 @@ export default function BookingSummaryScreen() {
         </View>
 
         <ScrollView
+          ref={scrollRef}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingHorizontal: Spacing[5],
-            paddingBottom: insets.bottom + 130,
+            paddingBottom: kb > 0 ? kb + Spacing[6] : insets.bottom + 130,
             gap: Spacing[5],
           }}>
           {/* Listing summary card */}
@@ -318,6 +426,23 @@ export default function BookingSummaryScreen() {
                   label={`${t({ ar: 'الإقامة', en: 'Stay' })} · ${quote.days} ${t({ ar: quote.days === 1 ? 'يوم' : 'أيام', en: quote.days === 1 ? 'day' : 'days' })}`}
                   value={formatSar(quote.pricing.subtotal)}
                 />
+                {quote.pricing.discount ? (
+                  <PriceRow
+                    isRTL={isRTL}
+                    tone="success"
+                    label={`${t({ ar: 'خصم', en: 'Promo' })} · ${promoCode ?? ''}`}
+                    value={`− ${formatSar(quote.pricing.discount)}`}
+                  />
+                ) : null}
+                {quote.pricing.discount ? (
+                  <PriceRow
+                    isRTL={isRTL}
+                    label={t({ ar: 'بعد الخصم', en: 'After discount' })}
+                    value={formatSar(
+                      Math.round((quote.pricing.subtotal - quote.pricing.discount) * 100) / 100,
+                    )}
+                  />
+                ) : null}
                 <PriceRow
                   isRTL={isRTL}
                   label={`${t({ ar: 'ضريبة القيمة المضافة', en: 'VAT' })} (${quote.pricing.vat_percentage}%)`}
@@ -330,6 +455,17 @@ export default function BookingSummaryScreen() {
                   label={t({ ar: 'الإجمالي', en: 'Total' })}
                   value={totalText}
                 />
+                <View style={styles.cardDivider} />
+                <PromoCodeField
+                  appliedCode={promoCode}
+                  busy={promoBusy}
+                  error={promoError}
+                  onApply={applyPromo}
+                  onRemove={removePromo}
+                  onFocus={() =>
+                    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 250)
+                  }
+                />
               </View>
             ) : (
               <View style={styles.quoteLoading}>
@@ -340,8 +476,10 @@ export default function BookingSummaryScreen() {
 
         </ScrollView>
 
-        {/* Continue to payment */}
-        <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing[3] }]}>
+        {/* Continue to payment — hidden while the keyboard is up */}
+        <View
+          pointerEvents={kb > 0 ? 'none' : 'auto'}
+          style={[styles.footer, { paddingBottom: insets.bottom + Spacing[3], opacity: kb > 0 ? 0 : 1 }]}>
           {payError ? (
             <ThemedText
               style={[
@@ -456,11 +594,13 @@ function PriceRow({
   value,
   isRTL,
   emphasis,
+  tone,
 }: {
   label: string;
   value: string;
   isRTL: boolean;
   emphasis?: boolean;
+  tone?: 'success';
 }) {
   const { locale } = useLocale();
   return (
@@ -484,6 +624,7 @@ function PriceRow({
       <ThemedText
         style={[
           emphasis ? styles.priceValueStrong : styles.priceValue,
+          tone === 'success' && styles.priceValueSuccess,
           { fontFamily: fontFamilyFor('bold', locale) },
         ]}>
         {value}
@@ -713,6 +854,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: TEXT_PRIMARY,
   },
+  priceValueSuccess: { color: '#059669' },
   priceValueStrong: {
     fontSize: 16,
     lineHeight: 22,

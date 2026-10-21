@@ -11,8 +11,10 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 
+import { analytics } from '@/lib/analytics';
 import { clearBookingsCache } from '@/data/bookings-cache';
 import { clearFavoritesCache } from '@/data/favorites-cache';
+import { clearOccasionRequestsCache } from '@/data/occasion-requests-cache';
 import {
   logoutUser,
   refreshAuthSession,
@@ -80,8 +82,11 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
     tokenRef.current = null;
     expiresAtRef.current = null;
     setAuthToken(null);
+    // Analytics: forget the user (fresh anonymous id) on logout / expiry.
+    analytics.reset();
     clearFavoritesCache();
     clearBookingsCache();
+    clearOccasionRequestsCache();
     await Promise.all([
       SecureStore.deleteItemAsync(TOKEN_KEY),
       SecureStore.deleteItemAsync(USER_KEY),
@@ -107,7 +112,12 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
           setAuthToken(savedToken, expiresAtRef.current);
         }
         if (savedUserJson) {
-          try { setUser(JSON.parse(savedUserJson) as ApiAuthUser); } catch {}
+          try {
+            const savedUser = JSON.parse(savedUserJson) as ApiAuthUser;
+            setUser(savedUser);
+            // App start while already signed in → attribute events to the user.
+            analytics.identify(savedUser.id);
+          } catch {}
         }
       } catch (e) {
         console.warn('[auth] failed to hydrate', e);
@@ -125,6 +135,8 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
       setUser(newUser);
       tokenRef.current = newToken;
       setAuthToken(newToken, expiresAt);
+      // Analytics: OTP verify (and any programmatic sign-in) → identify.
+      analytics.identify(newUser.id);
       await Promise.all([
         SecureStore.setItemAsync(TOKEN_KEY, newToken),
         SecureStore.setItemAsync(USER_KEY, JSON.stringify(newUser)),

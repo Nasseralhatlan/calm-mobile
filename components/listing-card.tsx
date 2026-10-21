@@ -19,6 +19,8 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors, Radius, Spacing, fontFamilyFor } from '@/constants/theme';
 import { useLikes } from '@/data/likes';
 import type { Listing } from '@/data/types';
+import type { PlaceSourceValue } from '@/constants/analytics-events';
+import { analytics, AnalyticsEvent } from '@/lib/analytics';
 import { formatPriceSR } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
 import { stayTotalHalalas } from '@/lib/pricing';
@@ -32,9 +34,11 @@ interface ListingCardProps {
   listing: Listing;
   startDate?: string;
   endDate?: string;
+  // Analytics: where this card lives, threaded to view:place `source`.
+  source?: PlaceSourceValue;
 }
 
-function ListingCardBase({ listing, startDate, endDate }: ListingCardProps) {
+function ListingCardBase({ listing, startDate, endDate, source }: ListingCardProps) {
   const t = useT();
   const { locale } = useLocale();
   const isRTL = locale === 'ar';
@@ -73,6 +77,7 @@ function ListingCardBase({ listing, startDate, endDate }: ListingCardProps) {
           id: listing.id,
           ...(startDate ? { startDate } : {}),
           ...(endDate ? { endDate } : {}),
+          ...(source ? { source } : {}),
         },
       }}
       asChild>
@@ -82,6 +87,7 @@ function ListingCardBase({ listing, startDate, endDate }: ListingCardProps) {
         unstable_pressDelay={120}
         style={styles.card}>
         <PhotoCarousel
+          placeId={listing.id}
           photos={listing.photos}
           liked={liked}
           onToggleLike={() => toggle(listing.id, liked)}
@@ -156,11 +162,13 @@ function ListingCardBase({ listing, startDate, endDate }: ListingCardProps) {
 export const ListingCard = memo(ListingCardBase);
 
 function PhotoCarousel({
+  placeId,
   photos,
   liked,
   onToggleLike,
   isSuperhost,
 }: {
+  placeId: string;
   photos: string[];
   liked: boolean;
   onToggleLike: () => void;
@@ -204,6 +212,12 @@ function PhotoCarousel({
         showsHorizontalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
+        onMomentumScrollEnd={() =>
+          analytics.captureOnce(AnalyticsEvent.scrollPhotos, `card:${placeId}`, {
+            place_id: placeId,
+            surface: 'card',
+          })
+        }
         bounces
         alwaysBounceHorizontal
         // RTL carousel via the mirror trick: flipping the scroll view on X

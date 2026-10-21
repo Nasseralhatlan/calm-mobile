@@ -24,6 +24,8 @@ import {
 import { adaptApiPlaceToListing } from "@/data/place-adapter";
 import { getAppliedFilters, getFiltersVersion } from "@/data/search-filters";
 import type { Listing } from "@/data/types";
+import { PlaceSource } from "@/constants/analytics-events";
+import { analytics, AnalyticsEvent } from "@/lib/analytics";
 import { searchPlaces, type ApiPlace } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n";
 
@@ -106,6 +108,19 @@ export default function ResultsScreen() {
         setHasMore(res.pagination.has_more);
         setTotal(res.pagination.total);
         setPage(res.pagination.page);
+
+        // Analytics: the results screen is shown with its first page loaded.
+        // results_count is the total the query matched — THE property that
+        // separates "we have nothing to sell them" from "the app confused them".
+        if (nextPage === 1) {
+            analytics.capture(AnalyticsEvent.viewResults, {
+                city_id: f.cityId,
+                check_in: f.checkIn ?? null,
+                check_out: f.checkOut ?? null,
+                guests: f.guests ?? null,
+                results_count: res.pagination.total,
+            });
+        }
 
         // Tag the saved "last search" with the top-3-rated results' photos so the
         // home resume card shows a stacked deck of real place images.
@@ -192,11 +207,34 @@ export default function ResultsScreen() {
     );
 
     const onEndReached = () => {
-        if (loading || loadingMore || !hasMore) return;
+        if (loading || loadingMore) return;
+        if (!hasMore) {
+            // Reached the end with nothing more to page in → end:results (once
+            // per search this session).
+            analytics.captureOnce(
+                AnalyticsEvent.endResults,
+                String(getFiltersVersion()),
+            );
+            return;
+        }
         setLoadingMore(true);
         load(page + 1)
             .catch(() => setHasMore(false))
             .finally(() => setLoadingMore(false));
+    };
+
+    // scroll:results — fire once per search this session on the first real scroll.
+    const onListScroll = (e: {
+        nativeEvent: { contentOffset: { y: number } };
+    }) => {
+        const y = e.nativeEvent.contentOffset.y;
+        if (y > 8) {
+            analytics.captureOnce(
+                AnalyticsEvent.scrollResults,
+                String(getFiltersVersion()),
+            );
+        }
+        analytics.trackScroll("results", y);
     };
 
     const listings = useMemo(
@@ -210,15 +248,17 @@ export default function ResultsScreen() {
     }, [loading, total, t]);
 
     const goHome = () => {
+        analytics.capture(AnalyticsEvent.resultsBack);
         router.dismissAll();
     };
 
     const openFilters = () => {
+        analytics.capture(AnalyticsEvent.filterOpen);
         router.push("/filters");
     };
 
     const openSearch = () => {
-        router.push("/search");
+        router.push({ pathname: "/search", params: { source: "results" } });
     };
 
     return (
@@ -283,9 +323,12 @@ export default function ResultsScreen() {
                             listing={item}
                             startDate={cardCheckIn ?? undefined}
                             endDate={cardCheckOut ?? undefined}
+                            source={PlaceSource.results}
                         />
                     )}
                     showsVerticalScrollIndicator={false}
+                    onScroll={onListScroll}
+                    scrollEventThrottle={16}
                     onViewableItemsChanged={onViewableItemsChanged}
                     viewabilityConfig={viewabilityConfig}
                     contentContainerStyle={{

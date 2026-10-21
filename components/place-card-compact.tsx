@@ -8,6 +8,7 @@ import { PressableScale } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing, fontFamilyFor } from '@/constants/theme';
 import { useLikes } from '@/data/likes';
+import { PlaceSource } from '@/constants/analytics-events';
 import type { ApiPlace } from '@/lib/api';
 import { formatSarInt } from '@/lib/format';
 import { pickLang, useLocale } from '@/lib/i18n';
@@ -45,7 +46,12 @@ function PlaceCardCompactBase({ place }: PlaceCardCompactProps) {
   };
 
   return (
-    <Link href={`/listing/${place.id}`} asChild>
+    <Link
+      href={{
+        pathname: '/listing/[id]',
+        params: { id: place.id, source: PlaceSource.home },
+      }}
+      asChild>
       <PressableScale scaleTo={0.98} haptic="forward" style={styles.card}>
         <View style={styles.imageWrap}>
           {imageUrl ? (
