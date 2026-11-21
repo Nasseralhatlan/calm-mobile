@@ -9,7 +9,6 @@
         "icon": "./assets/images/icon.png",
         "scheme": "calmmobile",
         "userInterfaceStyle": "light",
-        "newArchEnabled": true,
         "locales": {
             "ar": "./locales/ar.json"
         },
@@ -35,7 +34,6 @@
                 "backgroundImage": "./assets/images/android-icon-background.png",
                 "monochromeImage": "./assets/images/android-icon-monochrome.png"
             },
-            "edgeToEdgeEnabled": true,
             "predictiveBackGestureEnabled": false
         },
         "web": {
@@ -81,7 +79,9 @@
                     "photosPermission": "Calm uses your photos so you can set a profile picture.",
                     "cameraPermission": false
                 }
-            ]
+            ],
+            "expo-image",
+            "expo-web-browser"
         ],
         "experiments": {
             "typedRoutes": true,
