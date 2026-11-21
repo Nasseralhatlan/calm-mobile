@@ -38,7 +38,7 @@ function BlurPill({ label, onPress }: { label: string; onPress: () => void }) {
             <BlurView
                 intensity={45}
                 tint="dark"
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
             />
             <View style={styles.blurPillTint} />
             <ThemedText
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
         ...Shadows.modal,
     },
     blurPillTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(24, 24, 24, 0.55)",
     },
     blurPillText: { fontSize: 13.5, lineHeight: 18, color: "#FFFFFF" },

@@ -346,7 +346,7 @@ export default function ResultsScreen() {
                 <BlurView
                     intensity={70}
                     tint="light"
-                    style={StyleSheet.absoluteFillObject}
+                    style={StyleSheet.absoluteFill}
                 />
                 <View style={styles.headerTint} pointerEvents="none" />
                 <View style={styles.headerRow}>
@@ -433,7 +433,7 @@ const styles = StyleSheet.create({
         elevation: 6,
     },
     headerTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(255, 255, 255, 0.8)",
     },
     headerRow: {

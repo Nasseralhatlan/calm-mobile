@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
     },
     image: { width: "100%", aspectRatio: 1, borderRadius: 20 },
     imageFallback: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: "#F3F4F6",

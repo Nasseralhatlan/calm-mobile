@@ -572,7 +572,7 @@ export default function ProfileScreen() {
                         <BlurView
                             intensity={30}
                             tint="dark"
-                            style={StyleSheet.absoluteFillObject}
+                            style={StyleSheet.absoluteFill}
                         />
                         <View style={styles.fabTint} />
                         <SwitchIcon size={16} color="#FFFFFF" />
@@ -918,7 +918,7 @@ const styles = StyleSheet.create({
         ...Shadows.modal,
     },
     fabTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(45, 45, 45, 0.8)",
     },
     fabText: {

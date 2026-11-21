@@ -241,7 +241,7 @@ export default function BookingsScreen() {
 
     const header = (
         <View style={[styles.headerWrap, { paddingBottom: Spacing[2] }]}>
-            <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFillObject} />
+            <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
             <View style={styles.headerTint} pointerEvents="none" />
             <SafeAreaView edges={["top"]}>
                 <View style={styles.titleBar}>
@@ -653,7 +653,7 @@ const styles = StyleSheet.create({
         zIndex: 10,
     },
     headerTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(255, 255, 255, 0.8)",
     },
     titleBar: {

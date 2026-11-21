@@ -29,7 +29,7 @@ export function FloatingCircleButton({
       <BlurView
         intensity={30}
         tint="light"
-        style={[StyleSheet.absoluteFillObject, { borderRadius: size / 2 }]}
+        style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]}
       />
       <View style={[styles.tint, { borderRadius: size / 2 }]} />
       {children}
@@ -44,7 +44,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
   },
 });

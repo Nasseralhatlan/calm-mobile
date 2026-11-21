@@ -24,7 +24,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: t(STR.tabs.explore),
-          tabBarIcon: ({ color }) => <SearchIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <SearchIcon size={22} color={color as string} />,
         }}
       />
       <Tabs.Screen
@@ -32,7 +32,7 @@ export default function TabLayout() {
         options={{
           title: t(STR.tabs.likes),
           tabBarIcon: ({ color, focused }) => (
-            <HeartIcon size={22} stroke={color} fill={focused ? color : 'none'} />
+            <HeartIcon size={22} stroke={color as string} fill={focused ? (color as string) : 'none'} />
           ),
         }}
       />
@@ -40,14 +40,14 @@ export default function TabLayout() {
         name="bookings"
         options={{
           title: t(STR.tabs.bookings),
-          tabBarIcon: ({ color }) => <CalendarIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <CalendarIcon size={22} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: t(STR.tabs.profile),
-          tabBarIcon: ({ color }) => <AccountIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <AccountIcon size={22} color={color as string} />,
         }}
       />
     </Tabs>

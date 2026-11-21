@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
     // Always LTR; RTL is handled by reversing the data + index mapping.
     list: { direction: "ltr" },
     backdropDim: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(0,0,0,0.35)",
     },
 
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
         borderColor: "rgba(255,255,255,0.18)",
     },
     pillTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(0,0,0,0.25)",
     },
     section: {

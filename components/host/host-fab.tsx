@@ -24,7 +24,7 @@ export function HostFab({
       haptic={haptic}
       style={[styles.fab, { width: size, height: size, borderRadius: size / 2 }]}
     >
-      <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFillObject} />
+      <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} />
       <View style={styles.tint} />
       {children}
     </PressableScale>
@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
     ...Shadows.modal,
   },
   tint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(24, 24, 24, 0.55)",
   },
 });

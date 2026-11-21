@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
         ...Shadows.modal,
     },
     tint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(24,24,24,0.6)",
     },
     manageText: { fontSize: 14, lineHeight: 18, color: "#FFFFFF" },

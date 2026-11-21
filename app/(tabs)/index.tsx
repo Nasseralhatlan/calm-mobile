@@ -122,7 +122,7 @@ export default function ExploreScreen() {
                 <BlurView
                     intensity={80}
                     tint="light"
-                    style={StyleSheet.absoluteFillObject}
+                    style={StyleSheet.absoluteFill}
                 />
                 <View style={styles.headerTint} pointerEvents="none" />
                 <SafeAreaView edges={["top"]}>
@@ -349,7 +349,7 @@ export default function ExploreScreen() {
                         <BlurView
                             intensity={30}
                             tint="dark"
-                            style={StyleSheet.absoluteFillObject}
+                            style={StyleSheet.absoluteFill}
                         />
                         <View style={styles.fabTint} />
                         <SearchPlusIcon size={16} color="#FFFFFF" />
@@ -597,7 +597,7 @@ const styles = StyleSheet.create({
         paddingBottom: Spacing[2],
     },
     headerTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(255, 255, 255, 0.8)",
     },
     logoBar: {
@@ -784,7 +784,7 @@ const styles = StyleSheet.create({
         ...Shadows.modal,
     },
     fabTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(45, 45, 45, 0.8)",
     },
     fabText: {

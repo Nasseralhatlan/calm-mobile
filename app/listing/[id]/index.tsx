@@ -1531,7 +1531,7 @@ export default function ListingDetailScreen() {
                 <BlurView
                     intensity={80}
                     tint="light"
-                    style={StyleSheet.absoluteFillObject}
+                    style={StyleSheet.absoluteFill}
                 />
                 <View style={styles.stickyTint} pointerEvents="none" />
                 <View style={styles.stickyHeaderInner}>
@@ -1761,7 +1761,7 @@ const styles = StyleSheet.create({
         borderBottomColor: DIVIDER_COLOR,
     },
     stickyTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(255, 255, 255, 0.8)",
     },
     stickyHeaderInner: {

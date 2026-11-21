@@ -52,7 +52,7 @@ export default function PlaceListScreen() {
       />
 
       <View style={[styles.headerWrap, { height: headerHeight }]} pointerEvents="box-none">
-        <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFillObject} />
+        <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
         <View style={styles.headerTint} pointerEvents="none" />
         <View style={[styles.headerRow, { marginTop: insets.top }]}>
           <PressableScale
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   headerTint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(255, 255, 255, 0.8)",
   },
   headerRow: {

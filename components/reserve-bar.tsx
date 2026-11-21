@@ -37,7 +37,7 @@ export function ReserveBar({
 
   return (
     <View style={[styles.wrap, { paddingBottom: insets.bottom + Spacing[2] }]}>
-      <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFillObject} />
+      <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
       <View style={styles.tint} pointerEvents="none" />
       <View style={styles.row}>
         <View style={styles.priceCol}>
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   tint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(255, 255, 255, 0.8)',
   },
   row: {

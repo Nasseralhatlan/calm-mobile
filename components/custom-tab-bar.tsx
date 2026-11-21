@@ -1,4 +1,5 @@
-import { type BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { type Tabs } from 'expo-router';
+import { type ComponentProps } from 'react';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
@@ -19,6 +20,12 @@ import { useLocale } from '@/lib/i18n';
 export type TabBarVariant = 'glass' | 'fade';
 
 const FADE_ABOVE = 44;
+
+// Expo Router ships its own React Navigation; take the tab bar's props from its
+// `Tabs` so they always match (the type isn't exported publicly).
+type BottomTabBarProps = Parameters<
+  NonNullable<ComponentProps<typeof Tabs>['tabBar']>
+>[0];
 
 export function CustomTabBar({
   state,
@@ -54,7 +61,7 @@ export function CustomTabBar({
         </>
       ) : (
         <>
-          <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFillObject} />
+          <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
           <View style={styles.tint} pointerEvents="none" />
         </>
       )}
@@ -174,7 +181,7 @@ const styles = StyleSheet.create({
   },
   containerFlat: { shadowOpacity: 0, elevation: 0 },
   solid: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#FFFFFF',
   },
   fade: {
@@ -185,7 +192,7 @@ const styles = StyleSheet.create({
     height: FADE_ABOVE,
   },
   tint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(255, 255, 255, 0.8)',
   },
   row: {

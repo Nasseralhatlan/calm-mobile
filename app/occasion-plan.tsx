@@ -940,7 +940,7 @@ const styles = StyleSheet.create({
 
   error: { fontSize: 13, lineHeight: 19, color: "#C62828" },
   buildLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     paddingHorizontal: Spacing[5],
   },
 

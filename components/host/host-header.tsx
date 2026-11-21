@@ -27,7 +27,7 @@ export function HostHeader({
 
   return (
     <View style={styles.wrap}>
-      <BlurView intensity={90} tint="light" style={StyleSheet.absoluteFillObject} />
+      <BlurView intensity={90} tint="light" style={StyleSheet.absoluteFill} />
       <View style={styles.tint} pointerEvents="none" />
       <SafeAreaView edges={['top']}>
         <View style={styles.bar}>
@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing[2],
   },
   tint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(255, 255, 255, 0.55)',
   },
   bar: {

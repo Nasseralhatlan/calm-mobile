@@ -490,7 +490,7 @@ export default function ListingPhotosScreen() {
                 <BlurView
                     intensity={70}
                     tint="light"
-                    style={StyleSheet.absoluteFillObject}
+                    style={StyleSheet.absoluteFill}
                 />
                 <View style={styles.topBarTint} pointerEvents="none" />
 
@@ -583,7 +583,7 @@ const styles = StyleSheet.create({
         borderBottomColor: "rgba(0,0,0,0.06)",
     },
     topBarTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(255, 255, 255, 0.65)",
     },
     headerRow: {

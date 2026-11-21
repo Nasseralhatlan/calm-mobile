@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
     iconSlot: { width: "100%", height: 200 },
     textSlot: { width: "100%", height: 28 },
     layer: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
     },

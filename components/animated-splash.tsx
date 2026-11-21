@@ -89,7 +89,7 @@ export function AnimatedSplash({ appReady, onAnimationFinished }: AnimatedSplash
       </Animated.View>
       <Animated.View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFillObject, styles.whiteOverlay, whiteStyle]}
+        style={[StyleSheet.absoluteFill, styles.whiteOverlay, whiteStyle]}
       />
     </Animated.View>
   );
@@ -97,7 +97,7 @@ export function AnimatedSplash({ appReady, onAnimationFinished }: AnimatedSplash
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: Colors.light.coral,
     alignItems: 'center',
     justifyContent: 'center',

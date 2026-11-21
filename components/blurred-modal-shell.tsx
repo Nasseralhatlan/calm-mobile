@@ -93,7 +93,7 @@ export function BlurredModalShell({ title, children }: BlurredModalShellProps) {
 
 const styles = StyleSheet.create({
   tint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(255, 255, 255, 0.18)',
   },
   content: {

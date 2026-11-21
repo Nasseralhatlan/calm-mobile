@@ -215,13 +215,13 @@ export default function OccasionsHome() {
             {/* Blurred header: content scrolls underneath it. */}
             <View style={styles.header} pointerEvents="box-none">
                 <Animated.View
-                    style={[StyleSheet.absoluteFillObject, headerBgStyle]}
+                    style={[StyleSheet.absoluteFill, headerBgStyle]}
                     pointerEvents="none"
                 >
                     <BlurView
                         intensity={60}
                         tint="light"
-                        style={StyleSheet.absoluteFillObject}
+                        style={StyleSheet.absoluteFill}
                     />
                     <View style={styles.headerTint} />
                 </Animated.View>
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
         overflow: "hidden",
     },
     headerTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(255, 255, 255, 0.55)",
     },
     logoBar: {

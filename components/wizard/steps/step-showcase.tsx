@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
   removeGlyph: { fontSize: 15, lineHeight: 17, color: "#FFFFFF" },
 
   selOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(248,131,121,0.28)",
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   },
   selNum: { fontSize: 14, lineHeight: 17, color: "#FFFFFF" },
   dimOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(255,255,255,0.55)",
   },
 });

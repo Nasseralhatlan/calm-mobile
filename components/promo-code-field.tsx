@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
     color: TEXT_PRIMARY,
   },
   placeholderWrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     paddingHorizontal: Spacing[4],
   },

@@ -19,35 +19,35 @@ export default function HostTabLayout() {
         name="index"
         options={{
           title: t({ ar: 'الرئيسية', en: 'Home' }),
-          tabBarIcon: ({ color }) => <HomeIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <HomeIcon size={22} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="bookings"
         options={{
           title: t({ ar: 'الحجوزات', en: 'Bookings' }),
-          tabBarIcon: ({ color }) => <CalendarIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <CalendarIcon size={22} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="listings"
         options={{
           title: t({ ar: 'عقاراتي', en: 'Listings' }),
-          tabBarIcon: ({ color }) => <ListingsIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <ListingsIcon size={22} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="finance"
         options={{
           title: t({ ar: 'الماليات', en: 'Finance' }),
-          tabBarIcon: ({ color }) => <FinanceIcon size={26} color={color} />,
+          tabBarIcon: ({ color }) => <FinanceIcon size={26} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="account"
         options={{
           title: t({ ar: 'حسابي', en: 'Account' }),
-          tabBarIcon: ({ color }) => <AccountIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <AccountIcon size={22} color={color as string} />,
         }}
       />
     </Tabs>

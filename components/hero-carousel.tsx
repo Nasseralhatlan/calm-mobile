@@ -141,7 +141,7 @@ export function HeroCarousel({
       <View
         style={[styles.counter, { bottom: Spacing[4] + bottomInset }]}
         pointerEvents="none">
-        <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFillObject} />
+        <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={styles.counterTint} />
         <ThemedText variant="caption" style={styles.counterText}>
           {page + 1} / {photos.length}
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   counterTint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   counterText: {

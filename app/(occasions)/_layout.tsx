@@ -19,21 +19,21 @@ export default function OccasionsTabLayout() {
         name="home"
         options={{
           title: t(STR.tabs.home),
-          tabBarIcon: ({ color }) => <HomeIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <HomeIcon size={22} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="orders"
         options={{
           title: t(STR.tabs.orders),
-          tabBarIcon: ({ color }) => <CalendarIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <CalendarIcon size={22} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="account"
         options={{
           title: t(STR.tabs.account),
-          tabBarIcon: ({ color }) => <AccountIcon size={22} color={color} />,
+          tabBarIcon: ({ color }) => <AccountIcon size={22} color={color as string} />,
         }}
       />
     </Tabs>

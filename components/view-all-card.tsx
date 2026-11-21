@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     height: 74,
   },
   layer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

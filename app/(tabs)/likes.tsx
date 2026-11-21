@@ -157,7 +157,7 @@ export default function LikesScreen() {
             <BlurView
                 intensity={80}
                 tint="light"
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
             />
             <View style={styles.headerTint} pointerEvents="none" />
             <SafeAreaView edges={["top"]}>
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
         zIndex: 10,
     },
     headerTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(255, 255, 255, 0.8)",
     },
     titleBar: {

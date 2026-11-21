@@ -419,7 +419,7 @@ export const HostCalendar = forwardRef<
                         <BlurView
                             intensity={45}
                             tint="dark"
-                            style={StyleSheet.absoluteFillObject}
+                            style={StyleSheet.absoluteFill}
                         />
                         <View style={styles.todayTint} />
                         <View style={styles.todayDot} />
@@ -697,7 +697,7 @@ const styles = StyleSheet.create({
         ...Shadows.modal,
     },
     todayTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(24, 24, 24, 0.55)",
     },
     todayDot: {
