@@ -8,21 +8,56 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, fontFamilyFor } from '@/constants/theme';
 import { useLocale } from '@/lib/i18n';
 
-export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+// `fade` = flat bar (no shadow, no blur) where content scrolling underneath
+// dissolves into white instead of passing behind frosted glass.
+export type TabBarVariant = 'glass' | 'fade';
+
+const FADE_ABOVE = 44;
+
+export function CustomTabBar({
+  state,
+  descriptors,
+  navigation,
+  variant = 'glass',
+}: BottomTabBarProps & { variant?: TabBarVariant }) {
   const insets = useSafeAreaInsets();
   const { locale } = useLocale();
   const isRTL = locale === 'ar';
   const labelFont = fontFamilyFor('medium', locale);
 
   return (
-    <View style={[styles.container, { paddingBottom: insets.bottom * 0.75 }]}>
-      <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFillObject} />
-      <View style={styles.tint} pointerEvents="none" />
+    <View
+      style={[
+        styles.container,
+        variant === 'fade' && styles.containerFlat,
+        { paddingBottom: insets.bottom * 0.75 },
+      ]}>
+      {variant === 'fade' ? (
+        <>
+          {/* Solid bar + a gradient strip above it that fades content out. */}
+          <View style={styles.solid} pointerEvents="none" />
+          <Svg pointerEvents="none" style={styles.fade} width="100%" height={FADE_ABOVE}>
+            <Defs>
+              <LinearGradient id="tabFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity="1" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height={FADE_ABOVE} fill="url(#tabFade)" />
+          </Svg>
+        </>
+      ) : (
+        <>
+          <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFillObject} />
+          <View style={styles.tint} pointerEvents="none" />
+        </>
+      )}
 
       <View style={styles.row}>
         {state.routes.map((route, index) => {
@@ -136,6 +171,18 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 25,
     elevation: 6,
+  },
+  containerFlat: { shadowOpacity: 0, elevation: 0 },
+  solid: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#FFFFFF',
+  },
+  fade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: -FADE_ABOVE,
+    height: FADE_ABOVE,
   },
   tint: {
     ...StyleSheet.absoluteFillObject,

@@ -433,6 +433,10 @@ export interface OccasionRequestPayload {
     // "have" = guest already has a place; "help" = wants us to find one.
     venue_status?: "have" | "help" | null;
     notes?: string | null;
+    // From the occasions-app planning flow. Backend support pending — the flow
+    // also mirrors these into `notes` until they're stored.
+    color_theme?: string | null;
+    event_date?: string | null; // YYYY-MM-DD
 }
 // The backend nests the answers under `details` and strips skipped ones, so every
 // key here is optional — read defensively. `occasion_type_other` also lives here

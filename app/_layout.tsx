@@ -10,6 +10,7 @@ import "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AnimatedSplash } from "@/components/animated-splash";
+import { OCCASIONS_APP_ENABLED } from "@/constants/features";
 import { ModeBootstrap } from "@/components/mode-bootstrap";
 import { AppModeProvider } from "@/data/app-mode";
 import { AuthStateProvider, useAuthState } from "@/data/auth-state";
@@ -31,7 +32,7 @@ I18nManager.allowRTL(false);
 I18nManager.forceRTL(false);
 
 export const unstable_settings = {
-    anchor: "(tabs)",
+    anchor: OCCASIONS_APP_ENABLED ? "(occasions)" : "(tabs)",
 };
 
 // Renders the navigator with a reactive layout direction. Lives under
@@ -110,6 +111,15 @@ export default function RootLayout() {
                                                     <RootStack>
                                                         <Stack.Screen
                                                             name="(tabs)"
+                                                            options={{
+                                                                headerShown: false,
+                                                                animation:
+                                                                    "fade",
+                                                                animationDuration: 240,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="(occasions)"
                                                             options={{
                                                                 headerShown: false,
                                                                 animation:
@@ -497,6 +507,15 @@ export default function RootLayout() {
                                                                 headerShown: false,
                                                                 animation:
                                                                     "slide_from_right",
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="occasion-plan"
+                                                            options={{
+                                                                headerShown: false,
+                                                                animation:
+                                                                    "fade",
+                                                                animationDuration: 320,
                                                             }}
                                                         />
                                                         <Stack.Screen

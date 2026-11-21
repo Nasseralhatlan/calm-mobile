@@ -1,4 +1,4 @@
-import { Stack, useRouter, type Href } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
     BackHandler,
@@ -20,6 +20,7 @@ import {
     OCCASION_NEED_GROUPS,
     OCCASION_TYPES,
 } from "@/constants/occasions";
+import { OCCASIONS_APP_ENABLED } from "@/constants/features";
 import { Colors, Spacing, fontFamilyFor } from "@/constants/theme";
 import { useAuthState } from "@/data/auth-state";
 import { prependOccasionRequest } from "@/data/occasion-requests-cache";
@@ -40,14 +41,20 @@ export default function OccasionsScreen() {
     const t = useT();
     const insets = useSafeAreaInsets();
     const { isAuthed } = useAuthState();
+    // Opened from a home occasion tile → that type is preselected and we start
+    // on the next step (back still returns to the type step to change it).
+    const { type: initialType } = useLocalSearchParams<{ type?: string }>();
+    const preselected = OCCASION_TYPES.some((o) => o.key === initialType)
+        ? initialType!
+        : null;
 
-    const [step, setStep] = useState<Step>("type");
+    const [step, setStep] = useState<Step>(preselected ? "needs" : "type");
     const [done, setDone] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
 
     // Collected request.
-    const [type, setType] = useState<string | null>(null);
+    const [type, setType] = useState<string | null>(preselected);
     const [typeOther, setTypeOther] = useState("");
     const [needs, setNeeds] = useState<Set<string>>(new Set());
     const [needsOther, setNeedsOther] = useState("");
@@ -238,7 +245,9 @@ export default function OccasionsScreen() {
                     </View>
                     <PressableScale
                         onPress={() =>
-                            router.replace("/occasion-requests" as Href)
+                            OCCASIONS_APP_ENABLED
+                                ? router.dismissTo("/(occasions)/orders" as Href)
+                                : router.replace("/occasion-requests" as Href)
                         }
                         scaleTo={0.97}
                         haptic="forward"

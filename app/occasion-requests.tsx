@@ -33,7 +33,13 @@ function statusTone(status: string): { bg: string; fg: string } {
     return { bg: "#DBEAFE", fg: "#1D4ED8" }; // contacted / ongoing / scheduled / …
 }
 
-export default function OccasionRequestsScreen() {
+// `embedded` = rendered as the "My orders" tab of the occasions app: no back
+// button, and the list clears the floating tab bar.
+export default function OccasionRequestsScreen({
+    embedded = false,
+}: {
+    embedded?: boolean;
+} = {}) {
     const router = useRouter();
     const t = useT();
     const { locale, isRTL } = useLocale();
@@ -104,18 +110,22 @@ export default function OccasionRequestsScreen() {
 
     const header = (
         <View style={[styles.header, { paddingTop: insets.top + Spacing[2] }]}>
-            <PressableScale
-                onPress={() => router.back()}
-                scaleTo={0.88}
-                haptic="back"
-                style={styles.backBtn}
-            >
-                <IconSymbol
-                    name={isRTL ? "chevron.right" : "chevron.left"}
-                    size={20}
-                    color={Colors.light.text}
-                />
-            </PressableScale>
+            {embedded ? (
+                <View style={styles.backBtn} />
+            ) : (
+                <PressableScale
+                    onPress={() => router.back()}
+                    scaleTo={0.88}
+                    haptic="back"
+                    style={styles.backBtn}
+                >
+                    <IconSymbol
+                        name={isRTL ? "chevron.right" : "chevron.left"}
+                        size={20}
+                        color={Colors.light.text}
+                    />
+                </PressableScale>
+            )}
             <View style={styles.titleSlot} pointerEvents="none">
                 <ThemedText
                     style={[
@@ -201,7 +211,10 @@ export default function OccasionRequestsScreen() {
                     contentContainerStyle={{
                         paddingHorizontal: Spacing[5],
                         paddingTop: Spacing[2],
-                        paddingBottom: insets.bottom + Spacing[8],
+                        paddingBottom:
+                            insets.bottom +
+                            Spacing[8] +
+                            (embedded ? insets.bottom * 0.75 + 64 : 0),
                         gap: Spacing[3],
                     }}
                     onEndReached={onEndReached}

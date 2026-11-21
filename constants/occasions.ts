@@ -82,3 +82,43 @@ export const OCCASION_NEED_GROUPS: OccasionNeedGroup[] = [
         ],
     },
 ];
+
+// Occasion types on the occasions-app home, in display order. Only `available`
+// ones open the request wizard (with `key` preselected); the rest show as
+// "coming soon". `key` matches OCCASION_TYPES where the wizard knows it.
+export interface HomeOccasionType {
+    key: string;
+    ar: string;
+    en: string;
+    image: number;
+    available: boolean;
+}
+
+export const HOME_OCCASION_TYPES: HomeOccasionType[] = [
+    { key: "birthday", ar: "عيد ميلاد", en: "Birthday", image: require("@/assets/occasions/types/birthday.png"), available: true },
+    { key: "graduation", ar: "تخرج", en: "Graduation", image: require("@/assets/occasions/types/graduation.png"), available: true },
+    { key: "anniversary", ar: "ذكرى حب", en: "Love Anniversary", image: require("@/assets/occasions/types/anniversary.png"), available: false },
+    { key: "wedding", ar: "زواج", en: "Wedding", image: require("@/assets/occasions/types/wedding.png"), available: false },
+    { key: "promotion", ar: "ترقية", en: "Promotion", image: require("@/assets/occasions/types/promotion.png"), available: false },
+    { key: "newborn", ar: "مولود جديد", en: "Newborn", image: require("@/assets/occasions/types/newborn.png"), available: false },
+    { key: "other", ar: "مناسبات أخرى", en: "Other occasions", image: require("@/assets/occasions/types/other.png"), available: false },
+];
+
+// Event colour themes — the colours of the event's items (table, balloons,
+// photo stand, lighting, …). `colors` are the swatches shown: shades of the
+// theme colour (darkest/main first) plus the white it's paired with.
+export interface OccasionTheme {
+    key: string;
+    ar: string;
+    en: string;
+    colors: string[];
+}
+
+export const OCCASION_THEMES: OccasionTheme[] = [
+    { key: "white", ar: "أبيض", en: "White", colors: ["#FFFFFF", "#F8F4EC", "#EFE8DC", "#E2DACB"] },
+    { key: "black", ar: "أسود", en: "Black", colors: ["#111111", "#3A3A3A", "#6E6E6E", "#FFFFFF"] },
+    { key: "pink", ar: "وردي", en: "Pink", colors: ["#E8628F", "#F4A3BF", "#FAD3E0", "#FFFFFF"] },
+    { key: "baby_blue", ar: "أزرق سماوي", en: "Baby blue", colors: ["#6FAFE3", "#A6D0F2", "#D5EAFA", "#FFFFFF"] },
+    { key: "lavender", ar: "بنفسجي / خزامى", en: "Lavender", colors: ["#8C6BCF", "#B39CE4", "#DDD2F4", "#FFFFFF"] },
+    { key: "red", ar: "أحمر", en: "Red", colors: ["#B71C1C", "#E53935", "#F4908A", "#FFFFFF"] },
+];

@@ -1,7 +1,8 @@
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs, type Href } from 'expo-router';
 
 import { CustomTabBar } from '@/components/custom-tab-bar';
 import { AccountIcon } from '@/components/icons/account-icon';
+import { OCCASIONS_APP_ENABLED } from '@/constants/features';
 import { CalendarIcon } from '@/components/icons/calendar-icon';
 import { HeartIcon } from '@/components/icons/heart-icon';
 import { SearchIcon } from '@/components/icons/search-icon';
@@ -10,6 +11,10 @@ import { STR } from '@/lib/strings';
 
 export default function TabLayout() {
   const t = useT();
+
+  // Booking app is hidden while the occasions app is on — every path that
+  // lands here (launch, sign-out, old deep links) goes to the occasions shell.
+  if (OCCASIONS_APP_ENABLED) return <Redirect href={'/(occasions)/home' as Href} />;
 
   return (
     <Tabs
