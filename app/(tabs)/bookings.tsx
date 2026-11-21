@@ -429,7 +429,7 @@ export default function BookingsScreen() {
                             <View style={{ paddingTop: Spacing[3] }}>
                                 <BookingSkeleton isRTL={isRTL} />
                             </View>
-                        ) : null
+                        ) : undefined
                     }
                 />
             )}

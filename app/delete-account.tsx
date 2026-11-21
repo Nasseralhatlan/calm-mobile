@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
   type ViewStyle,
+    type TextInputInstance
 } from "react-native";
 import Animated, {
   interpolateColor,
@@ -91,7 +92,7 @@ export default function DeleteAccountModal() {
   const [showSupport, setShowSupport] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [codeFocused, setCodeFocused] = useState(false);
-  const codeRef = useRef<TextInput>(null);
+  const codeRef = useRef<TextInputInstance>(null);
 
   const canVerify = code.length === 6 && !busy;
 

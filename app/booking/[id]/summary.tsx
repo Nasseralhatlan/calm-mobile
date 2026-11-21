@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StarIcon } from '@/components/icons/star-icon';
@@ -51,7 +51,7 @@ export default function BookingSummaryScreen() {
   // Keyboard height, so the promo field can scroll above it. Padded on both
   // platforms — with Android edge-to-edge the window doesn't resize either.
   // The pay footer hides while it's open so it can't sit on top of the field.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [kb, setKb] = useState(0);
   useEffect(() => {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';

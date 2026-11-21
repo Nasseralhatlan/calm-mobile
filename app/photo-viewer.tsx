@@ -3,7 +3,13 @@ import { Image } from "expo-image";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+    FlatList,
+    StyleSheet,
+    useWindowDimensions,
+    View,
+    type ListViewToken,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HeartIcon } from "@/components/icons/heart-icon";
@@ -61,7 +67,7 @@ export default function PhotoViewerScreen() {
     // the horizontal list scrolls LTR or RTL, unlike contentOffset math).
     const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
     const onViewableItemsChanged = useRef(
-        ({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
+        ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
             const i = viewableItems[0]?.index;
             if (i != null) {
                 setIndex(toLogicalRef.current(i));

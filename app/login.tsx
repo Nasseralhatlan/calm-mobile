@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
   type ViewStyle,
+    type TextInputInstance
 } from "react-native";
 import Animated, {
   interpolateColor,
@@ -116,8 +117,8 @@ export default function LoginModal() {
     const [phoneFocused, setPhoneFocused] = useState(false);
     const [codeFocused, setCodeFocused] = useState(false);
 
-    const phoneRef = useRef<TextInput>(null);
-    const codeRef = useRef<TextInput>(null);
+    const phoneRef = useRef<TextInputInstance>(null);
+    const codeRef = useRef<TextInputInstance>(null);
 
     const dial = country?.dial_code ?? DEFAULT_DIAL;
     const identifier = useMemo(

@@ -195,7 +195,7 @@ export default function HostFinance() {
             <View style={styles.footer}>
               <Spinner size={20} color={Colors.light.coral} trackColor="rgba(0,0,0,0.1)" />
             </View>
-          ) : null
+          ) : undefined
         }
         onEndReached={onEndReached}
         onEndReachedThreshold={0.4}

@@ -228,7 +228,7 @@ export default function OccasionRequestsScreen({
                                     trackColor="rgba(0,0,0,0.12)"
                                 />
                             </View>
-                        ) : null
+                        ) : undefined
                     }
                 />
             )}

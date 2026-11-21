@@ -30,7 +30,8 @@ type BottomTabBarProps = Parameters<
 export function CustomTabBar({
   state,
   descriptors,
-  navigation,
+  emitter,
+  navigateToTab,
   variant = 'glass',
 }: BottomTabBarProps & { variant?: TabBarVariant }) {
   const insets = useSafeAreaInsets();
@@ -86,14 +87,14 @@ export function CustomTabBar({
           });
 
           const handlePress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: 'tabPress',
               target: route.key,
               canPreventDefault: true,
             });
             if (!isFocused && !event.defaultPrevented) {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              navigation.navigate(route.name, route.params);
+              navigateToTab(route.key);
             }
           };
 

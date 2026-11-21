@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { memo, useEffect, useRef, useState } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedScrollHandler,
@@ -177,7 +177,7 @@ function PhotoCarousel({
   const { isRTL } = useLocale();
   const [width, setWidth] = useState(DEFAULT_CARD_WIDTH);
   const scrollX = useSharedValue(0);
-  const scrollRef = useRef<GHScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   // |x| so the active page is correct whether the scroll origin is LTR or RTL.
   const pageIndex = useDerivedValue(() =>
     width > 0 ? Math.round(Math.abs(scrollX.value) / width) : 0,

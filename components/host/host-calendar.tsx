@@ -16,7 +16,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
-  type ViewToken,
+  type ListViewToken as ViewToken,
 } from "react-native";
 import Animated, {
   FadeOutDown,

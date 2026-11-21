@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+    type ScrollViewInstance
 } from "react-native";
 import Animated, {
   Easing,
@@ -114,7 +115,7 @@ export default function OccasionPlanScreen() {
   const [phase, setPhase] = useState<"steps" | "building" | "result">("steps");
   // Resume the submit after the login modal returns us here signed in.
   const pendingSubmit = useRef(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const canNext =
     step === "theme"

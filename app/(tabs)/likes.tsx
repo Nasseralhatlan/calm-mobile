@@ -293,7 +293,7 @@ export default function LikesScreen() {
                     removeClippedSubviews
                     initialNumToRender={5}
                     windowSize={5}
-                    ListFooterComponent={loadingMore ? <SkeletonCard /> : null}
+                    ListFooterComponent={loadingMore ? <SkeletonCard /> : undefined}
                 />
             )}
         </View>

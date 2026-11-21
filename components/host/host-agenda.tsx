@@ -198,7 +198,7 @@ export const HostAgenda = forwardRef<HostAgendaHandle, { placeIds: string[] }>(
                     <View style={styles.footer}>
                         <Spinner size={20} color={Colors.light.coral} trackColor="rgba(0,0,0,0.1)" />
                     </View>
-                ) : null
+                ) : undefined
             }
             refreshControl={
                 <RefreshControl
