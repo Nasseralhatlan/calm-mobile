@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { Image, StyleSheet } from 'react-native';
 import Animated, {
   Easing,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -61,14 +60,17 @@ export function AnimatedSplash({ appReady, onAnimationFinished }: AnimatedSplash
 
     whiteOverlay.value = withDelay(
       HOLD_MS + BOUNCE_MS + LOGO_OUT_MS,
-      withTiming(
-        1,
-        { duration: BG_OUT_MS, easing: Easing.out(Easing.cubic) },
-        (finished) => {
-          if (finished) runOnJS(onAnimationFinished)();
-        },
-      ),
+      withTiming(1, { duration: BG_OUT_MS, easing: Easing.out(Easing.cubic) }),
     );
+
+    // Finish on a JS timer rather than the animation's completion callback:
+    // the UI-thread -> JS hop (runOnJS) never fired on SDK 58 / Expo Go, which
+    // left the splash up forever.
+    const done = setTimeout(
+      onAnimationFinished,
+      HOLD_MS + BOUNCE_MS + LOGO_OUT_MS + BG_OUT_MS + 40,
+    );
+    return () => clearTimeout(done);
   }, [appReady, layoutReady, opacity, scale, whiteOverlay, onAnimationFinished]);
 
   const logoStyle = useAnimatedStyle(() => ({
