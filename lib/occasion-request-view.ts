@@ -33,15 +33,15 @@ export function isMirroredNotes(notes?: string) {
 export const OCCASION_STEPS: { key: string; title: L; body: L }[] = [
     {
         key: "received",
-        title: { ar: "استلمنا طلبك", en: "Request received" },
-        body: { ar: "وصلتنا تفاصيل مناسبتك.", en: "We've got your occasion details." },
+        title: { ar: "تفاصيل مناسبتك", en: "Your occasion details" },
+        body: { ar: "سجّلنا اختياراتك: الثيم، الضيوف والتاريخ.", en: "We've saved your choices: theme, guests and date." },
     },
     {
         key: "deposit",
         title: { ar: "دفع العربون", en: "Deposit paid" },
         body: {
-            ar: "العربون يبدأ التخطيط، ومسترد 100% قبل اعتماد التصميم.",
-            en: "The deposit starts planning and is fully refundable before you approve the design.",
+            ar: "طلبك يوصل لفريقنا بعد دفع العربون، وهو مسترد 100% قبل اعتماد التصميم.",
+            en: "Your request reaches our team once the deposit is paid. It's fully refundable before you approve the design.",
         },
     },
     {

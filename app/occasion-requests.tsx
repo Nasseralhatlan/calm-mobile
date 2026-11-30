@@ -322,16 +322,6 @@ function RequestCard({
                                 ))}
                             </View>
                         ) : null}
-                        {v.awaitingDeposit && item.payment_status_label ? (
-                            <View style={styles.payPill}>
-                                <ThemedText
-                                    numberOfLines={1}
-                                    style={[styles.payPillText, { fontFamily: fontFamilyFor("bold", locale) }]}
-                                >
-                                    {item.payment_status_label}
-                                </ThemedText>
-                            </View>
-                        ) : null}
                         {!v.canceled ? (
                             <View style={styles.progress}>
                                 {OCCASION_STEPS.map((step, i) => (
@@ -449,14 +439,6 @@ const styles = StyleSheet.create({
         borderColor: "#FFFFFF",
     },
     swatchOverlap: { marginStart: -5 },
-    payPill: {
-        flexShrink: 0,
-        paddingHorizontal: Spacing[2],
-        paddingVertical: 2,
-        borderRadius: 999,
-        backgroundColor: "#FEF3C7",
-    },
-    payPillText: { fontSize: 11, lineHeight: 15, color: "#B45309" },
     progress: { flex: 1, flexDirection: "row", gap: 3 },
     seg: { flex: 1, height: 4, borderRadius: 2 },
 
