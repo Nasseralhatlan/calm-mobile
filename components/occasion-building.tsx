@@ -18,38 +18,34 @@ import { fireHaptic } from "@/lib/haptics";
 import { useLocale, useT } from "@/lib/i18n";
 
 const CORAL = Colors.light.coral;
-const STAGE_MS = 1800;
+const STAGE_MS = 1100;
 
-export const BUILD_STAGES = [
+// What we're "doing" while the plan is prepared. Deliberately about the work,
+// not the pieces — the suggestions are revealed on the next screen.
+const BUILD_STAGES = [
     {
-        key: "colors",
-        ar: "نطبّق الألوان المختارة على الثيم",
-        en: "Applying your colours to the theme",
-        image: require("@/assets/occasions/build/colors.png"),
+        key: "requirements",
+        image: require("@/assets/occasions/loading/requirements.png"),
+        ar: "نجمع متطلباتك",
+        en: "Collecting your requirements",
     },
     {
-        key: "stand",
-        ar: "نجهّز تنسيق ستاند التصوير",
-        en: "Styling the photo stand",
-        image: require("@/assets/occasions/build/photo-stand.png"),
+        key: "options",
+        image: require("@/assets/occasions/loading/options.png"),
+        ar: "نبحث في كل الخيارات",
+        en: "Looking up all the options",
     },
     {
-        key: "dining",
-        ar: "نجهّز تنسيق طاولة الطعام",
-        en: "Styling the dining table",
-        image: require("@/assets/occasions/build/dining-table.png"),
+        key: "compare",
+        image: require("@/assets/occasions/loading/compare.png"),
+        ar: "نقارن مع أفضل مناسبات الناس",
+        en: "Comparing with people's best occasions",
     },
     {
-        key: "venue",
-        ar: "نضبط تنسيق المكان",
-        en: "Arranging the venue",
-        image: require("@/assets/occasions/build/venue.png"),
-    },
-    {
-        key: "cake",
-        ar: "نجهّز تنسيق طاولة الكيكة",
-        en: "Styling the cake table",
-        image: require("@/assets/occasions/build/cake-table.png"),
+        key: "touches",
+        image: require("@/assets/occasions/loading/touches.png"),
+        ar: "نضيف لمساتنا",
+        en: "Adding our touches",
     },
 ] as const;
 
@@ -64,7 +60,7 @@ function shiftKeyframes(isRTL: boolean, distance: number, scale: number) {
             transform: [{ translateX: 0 }, { scale: 1 }],
             easing: Easing.out(Easing.cubic),
         },
-    }).duration(480);
+    }).duration(320);
     const exit = new Keyframe({
         0: { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] },
         100: {
@@ -72,29 +68,32 @@ function shiftKeyframes(isRTL: boolean, distance: number, scale: number) {
             transform: [{ translateX: -d }, { scale }],
             easing: Easing.in(Easing.cubic),
         },
-    }).duration(360);
+    }).duration(220);
     return { enter, exit };
 }
 
 /**
- * "We're styling your occasion" sequence, rendered inside the planning form:
+ * "We're preparing your occasion" sequence, rendered inside the planning form:
  * header copy, then a centred icon → text → loader that shifts through the
- * five stages before calling `onDone`.
+ * stages before calling `onDone`.
  */
 export function OccasionBuilding({
     onDone,
     startDelay = 0,
+    accent = CORAL,
 }: {
     onDone: () => void;
     /** Wait before the first stage advances (lets the form animate out). */
     startDelay?: number;
+    /** Theme colour for the loader and progress dots. */
+    accent?: string;
 }) {
     const t = useT();
     const { locale, isRTL } = useLocale();
     const [stage, setStage] = useState(0);
 
-    const icon = useMemo(() => shiftKeyframes(isRTL, 90, 0.8), [isRTL]);
-    const label = useMemo(() => shiftKeyframes(isRTL, 36, 1), [isRTL]);
+    const icon = useMemo(() => shiftKeyframes(isRTL, 70, 0.8), [isRTL]);
+    const label = useMemo(() => shiftKeyframes(isRTL, 30, 1), [isRTL]);
 
     useEffect(() => {
         const timer = setTimeout(
@@ -124,7 +123,7 @@ export function OccasionBuilding({
 
     return (
         <View style={styles.wrap}>
-            <Animated.View entering={FadeIn.duration(320).delay(startDelay)}>
+            <Animated.View entering={FadeIn.duration(260).delay(startDelay)}>
                 <ThemedText
                     style={[styles.title, rtlText, { fontFamily: font("bold") }]}
                 >
@@ -141,14 +140,14 @@ export function OccasionBuilding({
                     ]}
                 >
                     {t({
-                        ar: "لحظات ونوريك كيف بتكون مناسبتك بالألوان اللي اخترتها",
-                        en: "Just a moment, we'll show you how your occasion looks in the colours you picked",
+                        ar: "لحظات ونوريك اقتراحاتنا لمناسبتك بالألوان اللي اخترتها",
+                        en: "Just a moment, we'll show you our suggestions in the colours you picked",
                     })}
                 </ThemedText>
             </Animated.View>
 
             <Animated.View
-                entering={FadeIn.duration(360).delay(startDelay + 120)}
+                entering={FadeIn.duration(260).delay(startDelay + 80)}
                 style={styles.center}
             >
                 <View style={styles.iconSlot}>
@@ -160,7 +159,7 @@ export function OccasionBuilding({
                     >
                         <Image
                             source={current.image}
-                            style={styles.icon}
+                            style={styles.art}
                             contentFit="contain"
                         />
                     </Animated.View>
@@ -183,13 +182,13 @@ export function OccasionBuilding({
 
                 <Spinner
                     size={24}
-                    color={CORAL}
-                    trackColor="rgba(248,131,121,0.18)"
+                    color={accent}
+                    trackColor="rgba(0,0,0,0.08)"
                 />
 
                 <View style={styles.dots}>
                     {BUILD_STAGES.map((s, i) => (
-                        <StageDot key={s.key} on={i <= stage} />
+                        <StageDot key={s.key} on={i <= stage} color={accent} />
                     ))}
                 </View>
             </Animated.View>
@@ -197,17 +196,17 @@ export function OccasionBuilding({
     );
 }
 
-function StageDot({ on }: { on: boolean }) {
+function StageDot({ on, color }: { on: boolean; color: string }) {
     const v = useSharedValue(on ? 1 : 0);
     useEffect(() => {
         v.value = withTiming(on ? 1 : 0, {
-            duration: 300,
+            duration: 220,
             easing: Easing.out(Easing.cubic),
         });
     }, [on, v]);
     const style = useAnimatedStyle(() => ({
         width: 6 + v.value * 12,
-        backgroundColor: on ? CORAL : "#E4E4E4",
+        backgroundColor: on ? color : "#E4E4E4",
     }));
     return <Animated.View style={[styles.dot, style]} />;
 }
@@ -228,14 +227,14 @@ const styles = StyleSheet.create({
         gap: Spacing[5],
         paddingBottom: Spacing[16],
     },
-    iconSlot: { width: "100%", height: 200 },
+    iconSlot: { width: "100%", height: 168 },
     textSlot: { width: "100%", height: 28 },
     layer: {
         ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
     },
-    icon: { width: 200, height: 200 },
+    art: { width: 168, height: 168 },
     stageText: {
         fontSize: 16,
         lineHeight: 22,

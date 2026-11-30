@@ -433,10 +433,16 @@ export interface OccasionRequestPayload {
     // "have" = guest already has a place; "help" = wants us to find one.
     venue_status?: "have" | "help" | null;
     notes?: string | null;
-    // From the occasions-app planning flow. Backend support pending — the flow
-    // also mirrors these into `notes` until they're stored.
+    // From the occasions-app planning flow (see
+    // docs/occasions-deposit-payment-spec.md). The deposit amount is set by
+    // the backend, never sent.
     color_theme?: string | null;
     event_date?: string | null; // YYYY-MM-DD
+    /** Styling pieces kept on the suggestions list (stand/dining/venue/cake). */
+    items?: string[];
+    /** Estimate shown to the guest, whole SAR (team reference only). */
+    estimate_min?: number;
+    estimate_max?: number;
 }
 // The backend nests the answers under `details` and strips skipped ones, so every
 // key here is optional — read defensively. `occasion_type_other` also lives here
@@ -449,11 +455,34 @@ export interface ApiOccasionRequestDetails {
     notes?: string;
     occasion_type_other?: string;
 }
+export type OccasionPaymentStatus =
+    | "awaiting_deposit"
+    | "deposit_paid"
+    | "fully_paid"
+    | "refunded";
 export interface ApiOccasionRequest {
     id: string;
     occasion_type: string;
     details: ApiOccasionRequestDetails;
     status: string;
+    // Planning-flow answers (null on requests from the older wizard; those
+    // may carry them in details.notes instead).
+    color_theme?: string | null;
+    event_date?: string | null; // YYYY-MM-DD
+    items?: string[] | null;
+    estimate_min?: number | null; // SAR
+    estimate_max?: number | null; // SAR
+    // Deposit (عربون). payment_status is null on requests made before
+    // deposits existed — show no payment UI for those. Money is whole SAR.
+    payment_status?: OccasionPaymentStatus | null;
+    payment_status_label?: string | null;
+    deposit_amount?: number | null;
+    deposit_paid_at?: string | null;
+    fully_paid_at?: string | null;
+    refunded_at?: string | null;
+    final_price?: number | null;
+    /** Moyasar page; only while awaiting_deposit with an open payment. */
+    payment_url?: string | null;
     // Already localized to the user's stored locale — no client dictionary needed.
     status_label: string;
     created_at: string;
@@ -464,6 +493,17 @@ export const createOccasionRequest = (
     payload: OccasionRequestPayload,
     opts?: ApiRequestOptions,
 ) => apiPost<ApiOccasionRequest>("/api/occasion-requests", payload, opts);
+
+// Verify the deposit with Moyasar and return the updated request. Poll after
+// the WebView hits `calm-after-payment` (every 2s, up to ~20s).
+export const getOccasionPaymentStatus = (id: string, opts?: ApiRequestOptions) =>
+    apiGet<ApiOccasionRequest>(`/api/occasion-requests/${id}/payment-status`, opts);
+
+// Fresh payment page for an awaiting_deposit request. If it was already paid,
+// returns payment_status "deposit_paid" with payment_url null. 422 = deposit no
+// longer awaited; 502 = payment provider unreachable (offer "try again").
+export const payOccasionDeposit = (id: string, opts?: ApiRequestOptions) =>
+    apiPost<ApiOccasionRequest>(`/api/occasion-requests/${id}/pay-deposit`, undefined, opts);
 
 // The signed-in user's own requests, newest first (20/page).
 export const getOccasionRequests = (

@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
-import { Stack, useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BackHandler,
   Platform,
@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DateCalendar } from "@/components/date-calendar";
 import { EntranceItem } from "@/components/entrance-item";
 import { OccasionBuilding } from "@/components/occasion-building";
+import { OccasionDeposit } from "@/components/occasion-deposit";
 import { OccasionPreview } from "@/components/occasion-preview";
 import { PressableScale } from "@/components/pressable-scale";
 import { Spinner } from "@/components/spinner";
@@ -35,15 +36,29 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import {
   GUEST_RANGES,
   HOME_OCCASION_TYPES,
+  OCCASION_DEPOSIT_SAR,
+  OCCASION_ITEMS,
   OCCASION_THEMES,
+  occasionItemPrice,
+  type OccasionItemKey,
   type OccasionTheme,
 } from "@/constants/occasions";
 import { Colors, Spacing, fontFamilyFor } from "@/constants/theme";
 import { useAuthState } from "@/data/auth-state";
-import { prependOccasionRequest } from "@/data/occasion-requests-cache";
+import {
+  prependOccasionRequest,
+  updateOccasionRequest,
+} from "@/data/occasion-requests-cache";
 import { analytics, AnalyticsEvent } from "@/lib/analytics";
-import { ApiError, createOccasionRequest } from "@/lib/api";
+import {
+  ApiError,
+  createOccasionRequest,
+  getOccasionPaymentStatus,
+  payOccasionDeposit,
+  type ApiOccasionRequest,
+} from "@/lib/api";
 import { dateKey } from "@/lib/date-key";
+import { formatBookingDate } from "@/lib/format";
 import { useLocale, useT } from "@/lib/i18n";
 
 const CORAL = Colors.light.coral;
@@ -111,8 +126,25 @@ export default function OccasionPlanScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  // After the last question: "building" sequence → "result" first look.
-  const [phase, setPhase] = useState<"steps" | "building" | "result">("steps");
+  // After the last question: "building" sequence → "result" item list →
+  // "deposit" (refundable عربون) page.
+  const [phase, setPhase] = useState<
+    "steps" | "building" | "result" | "deposit"
+  >("steps");
+  const [items, setItems] = useState<OccasionItemKey[]>(() =>
+    OCCASION_ITEMS.map((i) => i.key),
+  );
+  const toggleItem = (key: OccasionItemKey) =>
+    setItems((cur) =>
+      cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key],
+    );
+  const estimate = OCCASION_ITEMS.filter((i) => items.includes(i.key)).reduce(
+    (acc, i) => {
+      const p = occasionItemPrice(i, guestsRange);
+      return { min: acc.min + p.min, max: acc.max + p.max };
+    },
+    { min: 0, max: 0 },
+  );
   // Resume the submit after the login modal returns us here signed in.
   const pendingSubmit = useRef(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -173,35 +205,95 @@ export default function OccasionPlanScreen() {
     else router.back();
   };
 
+  // The request is created once; later taps (e.g. after backing out of the
+  // payment page or a provider hiccup) only ask for a fresh payment page.
+  const createdId = useRef<string | null>(null);
+  // Set while the payment page is open, so coming back re-checks the deposit.
+  const returningFromPay = useRef(false);
+
+  // Back from the payment page (✕, Moyasar's back, or after the paid screen):
+  // trust the server, not the route we came back on.
+  useFocusEffect(
+    useCallback(() => {
+      const reqId = createdId.current;
+      if (!returningFromPay.current || !reqId) return;
+      returningFromPay.current = false;
+      let active = true;
+      getOccasionPaymentStatus(reqId)
+        .then((req) => {
+          if (!active) return;
+          updateOccasionRequest(req);
+          if (req.payment_status === "deposit_paid" || req.payment_status === "fully_paid") {
+            setSubmitError(null);
+            setDone(true);
+          } else {
+            setSubmitError(
+              t({
+                ar: "ما اكتمل الدفع. طلبك محفوظ — اضغط دفع العربون للمحاولة مرة ثانية، أو ادفعه لاحقاً من طلباتي.",
+                en: "Payment wasn't completed. Your request is saved — tap Pay deposit to try again, or pay later from My orders.",
+              }),
+            );
+          }
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
+
   const submit = async () => {
     if (submitting || !date) return;
     setSubmitError(null);
     setSubmitting(true);
     const range = GUEST_RANGES.find((r) => r.key === guestsRange);
-    const themeObj = OCCASION_THEMES.find((x) => x.key === theme);
     const eventDate = dateKey(date);
     try {
-      const created = await createOccasionRequest({
-        occasion_type: type ?? "other",
-        needs: [],
-        guests: range?.min ?? 0,
-        venue_status: venue,
-        color_theme: theme,
-        event_date: eventDate,
-        // Mirrored into notes until the backend stores the two fields
-        // above, so the events team sees them either way.
-        notes: `Colour theme: ${themeObj?.en ?? theme} · Event date: ${eventDate} · Guests: ${range?.label ?? "—"}`,
-      });
-      prependOccasionRequest(created);
-      analytics.capture(AnalyticsEvent.occasionSubmit, {
-        occasion_type: type,
-        color_theme: theme,
-        guests: range?.min,
-        guests_range: guestsRange,
-        venue_status: venue,
-        event_date: eventDate,
-      });
-      setDone(true);
+      let req: ApiOccasionRequest;
+      if (createdId.current) {
+        req = await payOccasionDeposit(createdId.current);
+      } else {
+        req = await createOccasionRequest({
+          occasion_type: type ?? "other",
+          needs: [],
+          guests: range?.min ?? 1,
+          venue_status: venue,
+          color_theme: theme,
+          event_date: eventDate,
+          items,
+          estimate_min: estimate.min,
+          estimate_max: estimate.max,
+        });
+        createdId.current = req.id;
+        prependOccasionRequest(req);
+        analytics.capture(AnalyticsEvent.occasionSubmit, {
+          occasion_type: type,
+          color_theme: theme,
+          guests: range?.min,
+          guests_range: guestsRange,
+          venue_status: venue,
+          event_date: eventDate,
+          items: items.join(","),
+        });
+        // Provider was unreachable at create time: ask for a page now.
+        if (req.payment_status === "awaiting_deposit" && !req.payment_url) {
+          req = await payOccasionDeposit(req.id);
+        }
+      }
+      updateOccasionRequest(req);
+
+      if (req.payment_status === "deposit_paid" || req.payment_status === "fully_paid") {
+        setDone(true);
+      } else if (req.payment_url) {
+        returningFromPay.current = true;
+        router.push({
+          pathname: "/occasion-pay",
+          params: { id: req.id, paymentUrl: req.payment_url },
+        });
+      } else {
+        setSubmitError(payRetryMessage());
+      }
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         pendingSubmit.current = true;
@@ -209,6 +301,8 @@ export default function OccasionPlanScreen() {
           pathname: "/login",
           params: { reason: "occasion" },
         });
+      } else if (e instanceof ApiError && e.status === 502) {
+        setSubmitError(payRetryMessage());
       } else if (e instanceof ApiError) {
         const errs = (
           e.payload as { errors?: Record<string, string[]> } | undefined
@@ -234,6 +328,12 @@ export default function OccasionPlanScreen() {
       setSubmitting(false);
     }
   };
+
+  const payRetryMessage = () =>
+    t({
+      ar: "تعذّر فتح صفحة الدفع حالياً، حاول مرة ثانية.",
+      en: "Couldn't open the payment page right now, please try again.",
+    });
 
   const goNext = () => {
     if (!canNext || submitting) return;
@@ -268,7 +368,11 @@ export default function OccasionPlanScreen() {
       if (done) return false;
       if (phase === "building") return true;
       if (phase === "result") {
-        if (!submitting) setPhase("steps");
+        setPhase("steps");
+        return true;
+      }
+      if (phase === "deposit") {
+        if (!submitting) setPhase("result");
         return true;
       }
       goBack();
@@ -295,10 +399,52 @@ export default function OccasionPlanScreen() {
         <OccasionPreview
           theme={themeObj}
           accent={accent}
+          guestsRange={guestsRange}
+          selected={items}
+          onToggle={toggleItem}
+          onBack={() => setPhase("steps")}
+          onNext={() => setPhase("deposit")}
+        />
+      </>
+    );
+  }
+
+  if (!done && phase === "deposit") {
+    const range = GUEST_RANGES.find((r) => r.key === guestsRange);
+    const chosen = OCCASION_ITEMS.filter((i) => items.includes(i.key));
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
+        <OccasionDeposit
+          accent={accent}
+          amount={OCCASION_DEPOSIT_SAR}
+          estimate={estimate}
           submitting={submitting}
           error={submitError}
-          onBack={() => setPhase("steps")}
-          onSend={send}
+          rows={[
+            {
+              label: { ar: "المناسبة", en: "Occasion" },
+              value: occasion ? t(occasion) : "—",
+            },
+            {
+              label: { ar: "التاريخ", en: "Date" },
+              value: date ? formatBookingDate(dateKey(date), locale) : "—",
+            },
+            {
+              label: { ar: "عدد الضيوف", en: "Guests" },
+              value: range?.label ?? "—",
+            },
+            {
+              label: { ar: "ثيم الألوان", en: "Colour theme" },
+              value: themeObj ? t(themeObj) : "—",
+            },
+            {
+              label: { ar: "مقترحات المناسبة", en: "Occasion suggestions" },
+              value: chosen.map((i) => t(i)).join("، "),
+            },
+          ]}
+          onBack={() => setPhase("result")}
+          onPay={send}
         />
       </>
     );
@@ -549,6 +695,7 @@ export default function OccasionPlanScreen() {
         >
           <OccasionBuilding
             startDelay={320}
+            accent={themeObj?.key === "white" ? "#B5A48A" : accent}
             onDone={() => setPhase("result")}
           />
         </View>

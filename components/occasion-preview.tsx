@@ -1,47 +1,51 @@
 import { Image } from "expo-image";
+import { useRouter } from "expo-router";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { EntranceItem } from "@/components/entrance-item";
-import { BUILD_STAGES } from "@/components/occasion-building";
 import { PressableScale } from "@/components/pressable-scale";
-import { Spinner } from "@/components/spinner";
 import { ThemedText } from "@/components/themed-text";
 import { TopGlow } from "@/components/top-glow";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import type { OccasionTheme } from "@/constants/occasions";
+import { itemImage } from "@/constants/occasion-art";
+import {
+    OCCASION_ITEMS,
+    occasionItemPrice,
+    type OccasionItemInfo,
+    type OccasionItemKey,
+    type OccasionTheme,
+} from "@/constants/occasions";
 import { Colors, Spacing, fontFamilyFor } from "@/constants/theme";
+import { setOccasionItemSheet } from "@/data/occasion-item-sheet";
+import { formatSarRange } from "@/lib/format";
 import { useLocale, useT } from "@/lib/i18n";
 
-// The design pieces shown as suggestions (every build stage except "colours").
-const PIECES = BUILD_STAGES.filter((s) => s.key !== "colors");
-const PIECE_LABEL: Record<string, { ar: string; en: string }> = {
-    stand: { ar: "ستاند التصوير", en: "Photo stand" },
-    dining: { ar: "طاولة الطعام", en: "Dining table" },
-    venue: { ar: "تنسيق المكان", en: "Venue styling" },
-    cake: { ar: "طاولة الكيكة", en: "Cake table" },
-};
-
 /**
- * First look at the styled occasion after the build sequence. Placeholder for
- * the real per-item mock-ups (which the user will be able to customise).
+ * Suggestions after the build sequence: the styling pieces as a list the guest
+ * can trim (tap the circle) and read up on (tap the row → details sheet), with
+ * an estimated price per piece and a running total. Only the page itself
+ * animates in; rows stay still.
  */
 export function OccasionPreview({
     theme,
     accent,
-    submitting,
-    error,
+    guestsRange,
+    selected,
+    onToggle,
     onBack,
-    onSend,
+    onNext,
 }: {
     theme?: OccasionTheme;
     accent: string;
-    submitting: boolean;
-    error: string | null;
+    guestsRange?: string | null;
+    selected: OccasionItemKey[];
+    onToggle: (key: OccasionItemKey) => void;
     onBack: () => void;
-    onSend: () => void;
+    onNext: () => void;
 }) {
     const t = useT();
+    const router = useRouter();
     const { locale, isRTL } = useLocale();
     const insets = useSafeAreaInsets();
     const font = (w: "bold" | "medium" | "regular") => fontFamilyFor(w, locale);
@@ -51,8 +55,26 @@ export function OccasionPreview({
     };
     const ctaBarHeight = 54 + Spacing[4] * 2 + insets.bottom;
 
+    const total = OCCASION_ITEMS.filter((i) => selected.includes(i.key)).reduce(
+        (acc, i) => {
+            const p = occasionItemPrice(i, guestsRange);
+            return { min: acc.min + p.min, max: acc.max + p.max };
+        },
+        { min: 0, max: 0 },
+    );
+    const none = selected.length === 0;
+
+    const openItem = (item: OccasionItemInfo) => {
+        setOccasionItemSheet({
+            item: item.key,
+            themeKey: theme?.key,
+            guestsRange,
+        });
+        router.push("/occasion-item");
+    };
+
     return (
-        <View style={styles.container}>
+        <Animated.View entering={FadeIn.duration(260)} style={styles.container}>
             <TopGlow color={accent} />
             <ScrollView
                 showsVerticalScrollIndicator={false}
@@ -79,13 +101,13 @@ export function OccasionPreview({
                     </PressableScale>
                 </View>
 
-                <EntranceItem delay={0}>
+                <View>
                     <ThemedText
                         style={[styles.title, rtlText, { fontFamily: font("bold") }]}
                     >
                         {t({
-                            ar: "تنسيق مناسبتك جاهز 🎉",
-                            en: "Your occasion styling is ready 🎉",
+                            ar: "اقتراحاتنا لمناسبتك 🎉",
+                            en: "Our suggestions for your occasion 🎉",
                         })}
                     </ThemedText>
                     <ThemedText
@@ -96,129 +118,173 @@ export function OccasionPreview({
                         ]}
                     >
                         {t({
-                            ar: "هذي فكرة أولية بالألوان اللي اخترتها، وقريب تقدر تعدّل كل تصميم: تغيّر الألوان، تضيف أو تشيل.",
-                            en: "Here's a first look in your colours. Soon you'll be able to customise each design: change colours, add or remove items.",
+                            ar: "هذي القطع اللي نقترحها بألوان ثيمك. اضغط على أي قطعة تشوف تفاصيلها، وشيل اللي ما تبيه.",
+                            en: "Here are the pieces we suggest in your colours. Tap one for details, and remove anything you don't want.",
                         })}
                     </ThemedText>
-                </EntranceItem>
+                </View>
 
                 {theme ? (
-                    <EntranceItem delay={80}>
-                        <View style={styles.paletteCard}>
-                            <View style={styles.swatches}>
-                                {theme.colors.map((c, i) => (
-                                    <View
-                                        key={c + i}
-                                        style={[
-                                            styles.swatch,
-                                            i > 0 && styles.swatchOverlap,
-                                            {
-                                                backgroundColor: c,
-                                                zIndex: theme.colors.length - i,
-                                            },
-                                        ]}
-                                    />
-                                ))}
-                            </View>
-                            <View style={styles.paletteText}>
-                                <ThemedText
+                    <View style={styles.themeChip}>
+                        <View style={styles.swatches}>
+                            {theme.colors.map((c, i) => (
+                                <View
+                                    key={c + i}
                                     style={[
-                                        styles.paletteLabel,
-                                        rtlText,
-                                        { fontFamily: font("regular") },
+                                        styles.swatch,
+                                        i > 0 && styles.swatchOverlap,
+                                        {
+                                            backgroundColor: c,
+                                            zIndex: theme.colors.length - i,
+                                        },
                                     ]}
-                                >
-                                    {t({ ar: "ثيم الألوان", en: "Colour theme" })}
-                                </ThemedText>
-                                <ThemedText
-                                    style={[
-                                        styles.paletteName,
-                                        rtlText,
-                                        { fontFamily: font("bold") },
-                                    ]}
-                                >
-                                    {locale === "ar" ? theme.ar : theme.en}
-                                </ThemedText>
-                            </View>
+                                />
+                            ))}
                         </View>
-                    </EntranceItem>
+                        <ThemedText
+                            style={[styles.themeChipText, { fontFamily: font("medium") }]}
+                        >
+                            {t({ ar: "ثيم", en: "Theme" })}{" "}
+                            {locale === "ar" ? theme.ar : theme.en}
+                        </ThemedText>
+                    </View>
                 ) : null}
 
-                <View style={styles.grid}>
-                    {PIECES.map((p, i) => (
-                        <EntranceItem
-                            key={p.key}
-                            delay={140 + i * 70}
-                            style={styles.cell}
-                        >
-                            <View style={styles.card}>
-                                <Image
-                                    source={p.image}
-                                    style={styles.cardImage}
-                                    contentFit="contain"
-                                />
-                                <ThemedText
-                                    numberOfLines={1}
-                                    style={[
-                                        styles.cardLabel,
-                                        { fontFamily: font("bold") },
-                                    ]}
-                                >
-                                    {t(PIECE_LABEL[p.key])}
-                                </ThemedText>
-                                {theme ? (
-                                    <View style={styles.dots}>
-                                        {theme.colors.slice(0, 3).map((c, j) => (
-                                            <View
-                                                key={c + j}
-                                                style={[
-                                                    styles.dot,
-                                                    { backgroundColor: c },
-                                                ]}
-                                            />
-                                        ))}
-                                    </View>
-                                ) : null}
-                            </View>
-                        </EntranceItem>
+                <View style={styles.list}>
+                    {OCCASION_ITEMS.map((item) => (
+                        <ItemRow
+                            key={item.key}
+                            item={item}
+                            themeKey={theme?.key}
+                            guestsRange={guestsRange}
+                            included={selected.includes(item.key)}
+                            onOpen={() => openItem(item)}
+                            onToggle={() => onToggle(item.key)}
+                        />
                     ))}
                 </View>
 
-                {error ? (
+                <View style={styles.totalCard}>
+                    <View style={styles.totalRow}>
+                        <ThemedText
+                            style={[styles.totalLabel, rtlText, { fontFamily: font("medium") }]}
+                        >
+                            {t({ ar: "التكلفة التقديرية", en: "Estimated cost" })}
+                        </ThemedText>
+                        <ThemedText style={[styles.totalValue, { fontFamily: font("bold") }]}>
+                            {none ? "—" : formatSarRange(total.min, total.max, locale)}
+                        </ThemedText>
+                    </View>
                     <ThemedText
-                        style={[styles.error, rtlText, { fontFamily: font("medium") }]}
+                        style={[styles.totalNote, rtlText, { fontFamily: font("regular") }]}
                     >
-                        {error}
+                        {t({
+                            ar: "السعر النهائي يتحدد بعد ما نخطط معك التفاصيل بالضبط.",
+                            en: "The final price is set once we plan the exact details with you.",
+                        })}
                     </ThemedText>
-                ) : null}
+                </View>
             </ScrollView>
 
             <View
                 style={[styles.ctaBar, { paddingBottom: insets.bottom + Spacing[4] }]}
             >
                 <PressableScale
-                    onPress={onSend}
-                    disabled={submitting}
+                    onPress={onNext}
+                    disabled={none}
                     scaleTo={0.97}
                     haptic="forward"
-                    style={styles.cta}
+                    style={[styles.cta, none && styles.ctaDisabled]}
                 >
-                    {submitting ? (
-                        <Spinner
-                            size={20}
-                            color="#FFFFFF"
-                            trackColor="rgba(255,255,255,0.25)"
-                        />
-                    ) : (
-                        <ThemedText
-                            style={[styles.ctaText, { fontFamily: font("bold") }]}
-                        >
-                            {t({ ar: "أرسل الطلب", en: "Send request" })}
-                        </ThemedText>
-                    )}
+                    <ThemedText style={[styles.ctaText, { fontFamily: font("bold") }]}>
+                        {none
+                            ? t({ ar: "اختر قطعة وحدة على الأقل", en: "Pick at least one piece" })
+                            : t({ ar: "التالي", en: "Next" })}
+                    </ThemedText>
                 </PressableScale>
             </View>
-        </View>
+        </Animated.View>
+    );
+}
+
+function ItemRow({
+    item,
+    themeKey,
+    guestsRange,
+    included,
+    onOpen,
+    onToggle,
+}: {
+    item: OccasionItemInfo;
+    themeKey?: string;
+    guestsRange?: string | null;
+    included: boolean;
+    onOpen: () => void;
+    onToggle: () => void;
+}) {
+    const t = useT();
+    const { locale, isRTL } = useLocale();
+    const font = (w: "bold" | "medium" | "regular") => fontFamilyFor(w, locale);
+    const rtlText = {
+        textAlign: "left" as const,
+        writingDirection: isRTL ? ("rtl" as const) : ("ltr" as const),
+    };
+    const price = occasionItemPrice(item, guestsRange);
+
+    return (
+        <PressableScale onPress={onOpen} scaleTo={0.98} haptic="tap" style={styles.card}>
+            <View style={[styles.row, !included && styles.removed]}>
+                <View style={styles.thumb}>
+                    <Image
+                        source={itemImage(item.key, themeKey)}
+                        style={styles.thumbImage}
+                        contentFit="contain"
+                    />
+                </View>
+                <View style={styles.rowText}>
+                    <ThemedText
+                        numberOfLines={1}
+                        style={[styles.itemName, rtlText, { fontFamily: font("bold") }]}
+                    >
+                        {t(item)}
+                    </ThemedText>
+                    <ThemedText
+                        numberOfLines={1}
+                        style={[
+                            styles.itemPrice,
+                            rtlText,
+                            { fontFamily: font("medium") },
+                            !included && styles.struck,
+                        ]}
+                    >
+                        {formatSarRange(price.min, price.max, locale)}
+                    </ThemedText>
+                    <View style={styles.moreRow}>
+                        <ThemedText style={[styles.moreText, { fontFamily: font("medium") }]}>
+                            {t({ ar: "التفاصيل", en: "Details" })}
+                        </ThemedText>
+                        <IconSymbol
+                            name={isRTL ? "chevron.left" : "chevron.right"}
+                            size={12}
+                            color="#8A8A8A"
+                        />
+                    </View>
+                </View>
+            </View>
+            <PressableScale
+                onPress={onToggle}
+                scaleTo={0.85}
+                haptic="select"
+                hitSlop={10}
+                style={[styles.toggle, included ? styles.toggleOn : styles.toggleOff]}
+            >
+                <IconSymbol
+                    name={included ? "checkmark" : "plus"}
+                    size={16}
+                    color={included ? "#FFFFFF" : Colors.light.text}
+                />
+            </PressableScale>
+        </PressableScale>
     );
 }
 
@@ -252,63 +318,90 @@ const styles = StyleSheet.create({
         color: "#6A6A6A",
     },
 
-    paletteCard: {
+    themeChip: {
         flexDirection: "row",
         alignItems: "center",
-        gap: Spacing[4],
-        padding: Spacing[4],
-        borderRadius: 22,
-        borderCurve: "continuous",
+        alignSelf: "flex-start",
+        gap: Spacing[2],
+        paddingVertical: 6,
+        paddingStart: 6,
+        paddingEnd: Spacing[3],
+        borderRadius: 999,
         backgroundColor: "#FFFFFF",
         ...cardShadow,
     },
     swatches: { flexDirection: "row" },
     swatch: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        borderWidth: 2.5,
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        borderWidth: 2,
         borderColor: "#FFFFFF",
-        ...Platform.select({
-            ios: {
-                shadowColor: "#000000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.12,
-                shadowRadius: 4,
-            },
-            android: { elevation: 2 },
-        }),
     },
-    swatchOverlap: { marginStart: -10 },
-    paletteText: { flex: 1 },
-    paletteLabel: { fontSize: 12, lineHeight: 16, color: "#8A8A8A" },
-    paletteName: { fontSize: 16, lineHeight: 22, color: Colors.light.text },
+    swatchOverlap: { marginStart: -7 },
+    themeChipText: { fontSize: 13, lineHeight: 18, color: Colors.light.text },
 
-    grid: { flexDirection: "row", flexWrap: "wrap", gap: Spacing[4] },
-    cell: { width: "46%", flexGrow: 1 },
+    list: { gap: Spacing[3] },
     card: {
+        flexDirection: "row",
         alignItems: "center",
-        gap: Spacing[2],
-        paddingTop: Spacing[3],
-        paddingBottom: Spacing[4],
-        paddingHorizontal: Spacing[3],
+        paddingEnd: Spacing[4],
         borderRadius: 22,
         borderCurve: "continuous",
         backgroundColor: "#FFFFFF",
         ...cardShadow,
     },
-    cardImage: { width: "100%", height: 130 },
-    cardLabel: { fontSize: 15, lineHeight: 20, color: Colors.light.text },
-    dots: { flexDirection: "row", gap: 5 },
-    dot: {
-        width: 12,
-        height: 12,
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: "rgba(0,0,0,0.08)",
+    row: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: Spacing[3],
+        padding: Spacing[3],
     },
+    removed: { opacity: 0.45 },
+    thumb: {
+        width: 76,
+        height: 76,
+        borderRadius: 18,
+        borderCurve: "continuous",
+        backgroundColor: "#FAF7F2",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    thumbImage: { width: 68, height: 68 },
+    rowText: { flex: 1, gap: 2 },
+    itemName: { fontSize: 16, lineHeight: 22, color: Colors.light.text },
+    itemPrice: { fontSize: 14, lineHeight: 19, color: "#4A4A4A" },
+    struck: { textDecorationLine: "line-through", color: "#9A9A9A" },
+    moreRow: { flexDirection: "row", alignItems: "center", gap: 2, marginTop: 2 },
+    moreText: { fontSize: 12, lineHeight: 16, color: "#8A8A8A" },
+    toggle: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    toggleOn: { backgroundColor: "#111111" },
+    toggleOff: { borderWidth: 1.5, borderColor: "#CFCFCF", backgroundColor: "#FFFFFF" },
 
-    error: { fontSize: 13, lineHeight: 19, color: "#C62828" },
+    totalCard: {
+        padding: Spacing[4],
+        gap: Spacing[2],
+        borderRadius: 22,
+        borderCurve: "continuous",
+        backgroundColor: "#FAF7F2",
+    },
+    totalRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: Spacing[3],
+    },
+    totalLabel: { fontSize: 14, lineHeight: 20, color: "#6A6A6A" },
+    totalValue: { fontSize: 17, lineHeight: 23, color: Colors.light.text },
+    totalNote: { fontSize: 12, lineHeight: 18, color: "#8A8A8A" },
+
     ctaBar: {
         position: "absolute",
         left: 0,
@@ -328,5 +421,6 @@ const styles = StyleSheet.create({
         borderCurve: "continuous",
         backgroundColor: "#111111",
     },
+    ctaDisabled: { backgroundColor: "#CFCFCF" },
     ctaText: { color: "#FFFFFF", fontSize: 16, lineHeight: 21 },
 });

@@ -122,3 +122,83 @@ export const OCCASION_THEMES: OccasionTheme[] = [
     { key: "lavender", ar: "بنفسجي / خزامى", en: "Lavender", colors: ["#8C6BCF", "#B39CE4", "#DDD2F4", "#FFFFFF"] },
     { key: "red", ar: "أحمر", en: "Red", colors: ["#B71C1C", "#E53935", "#F4908A", "#FFFFFF"] },
 ];
+
+// Styling pieces offered on the first-look list (keys match BUILD_STAGES).
+// Prices are rough SAR estimates shown as a range; the events team quotes the
+// exact figure after the planning call.
+export type OccasionItemKey = "stand" | "dining" | "venue" | "cake";
+
+export interface OccasionItemInfo {
+    key: OccasionItemKey;
+    ar: string;
+    en: string;
+    desc: { ar: string; en: string };
+    price: { min: number; max: number };
+    /** Scales with the guest count (more tables / more setup). */
+    perGuests?: boolean;
+}
+
+export const OCCASION_ITEMS: OccasionItemInfo[] = [
+    {
+        key: "stand",
+        ar: "ستاند التصوير",
+        en: "Photo stand",
+        desc: {
+            ar: "خلفية تصوير مقوّسة مع تنسيق بالونات بدرجات ألوان ثيمك ولمسات ذهبية، ومكان لاسم صاحب المناسبة. يشمل التركيب والفك.",
+            en: "An arched photo backdrop with a balloon garland in your theme's shades, gold touches and a spot for the guest of honour's name. Setup and takedown included.",
+        },
+        price: { min: 450, max: 1200 },
+    },
+    {
+        key: "dining",
+        ar: "تنسيق طاولة طعام",
+        en: "Dining table styling",
+        desc: {
+            ar: "تنسيق طاولة الضيوف: مفرش ورنر بألوان الثيم، صحون ومناديل مطوية، وفازات ورد في المنتصف. السعر يتغيّر حسب عدد الضيوف.",
+            en: "Guest table styling: tablecloth and runner in your colours, plates, folded napkins and flower vases. Price depends on the guest count.",
+        },
+        price: { min: 350, max: 900 },
+        perGuests: true,
+    },
+    {
+        key: "venue",
+        ar: "تنسيق المكان",
+        en: "Venue styling",
+        desc: {
+            ar: "ممر استقبال بسجادة بلون الثيم، أعمدة بالونات على الجانبين، وورود وبتلات تخلي أول خطوة للمكان تستاهل صورة.",
+            en: "A welcome walkway with a runner in your theme colour, balloon columns on both sides and flowers and petals that make the entrance photo-worthy.",
+        },
+        price: { min: 900, max: 2500 },
+    },
+    {
+        key: "cake",
+        ar: "تنسيق طاولة الكيكة",
+        en: "Cake table styling",
+        desc: {
+            ar: "طاولة كيكة بمفرش أنيق، ستاند للكيكة، وفازة ورد صغيرة بنفس درجات الألوان. الكيكة نفسها غير مشمولة.",
+            en: "A cake table with an elegant cloth, a cake stand and a small flower vase in matching shades. The cake itself isn't included.",
+        },
+        price: { min: 400, max: 1100 },
+    },
+];
+
+// Dining price multiplier per guest range (more tables to style).
+const GUEST_PRICE_FACTOR: Record<string, number> = {
+    "1-10": 1,
+    "11-25": 1.6,
+    "26-50": 2.6,
+    "51-100": 4,
+    "101-200": 6.5,
+    "201-500": 11,
+    "500+": 16,
+};
+
+/** Estimated SAR range for an item, rounded to the nearest 50. */
+export function occasionItemPrice(item: OccasionItemInfo, guestsRange?: string | null) {
+    const f = item.perGuests ? (GUEST_PRICE_FACTOR[guestsRange ?? ""] ?? 1) : 1;
+    const r = (n: number) => Math.round((n * f) / 50) * 50;
+    return { min: r(item.price.min), max: r(item.price.max) };
+}
+
+/** Refundable deposit (عربون) that starts the detailed planning. */
+export const OCCASION_DEPOSIT_SAR = 400;

@@ -299,6 +299,34 @@ export default function RootLayout() {
                                                             }}
                                                         />
                                                         <Stack.Screen
+                                                            name="occasion-pay"
+                                                            options={{
+                                                                headerShown: false,
+                                                                animation:
+                                                                    "slide_from_bottom",
+                                                                gestureEnabled: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="occasion-paid"
+                                                            options={{
+                                                                headerShown: false,
+                                                                animation: "fade",
+                                                                gestureEnabled: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
+                                                            name="occasion-item"
+                                                            options={{
+                                                                presentation:
+                                                                    "formSheet",
+                                                                sheetAllowedDetents:
+                                                                    "fitToContents",
+                                                                sheetGrabberVisible: true,
+                                                                headerShown: false,
+                                                            }}
+                                                        />
+                                                        <Stack.Screen
                                                             name="confirm"
                                                             options={{
                                                                 presentation:
@@ -536,8 +564,6 @@ export default function RootLayout() {
                                                         <Stack.Screen
                                                             name="occasion-request-info"
                                                             options={{
-                                                                presentation:
-                                                                    "modal",
                                                                 headerShown: false,
                                                             }}
                                                         />

@@ -35,6 +35,14 @@ export function prependOccasionRequest(item: ApiOccasionRequest): void {
     };
 }
 
+/** Replace a request in place (e.g. after its deposit is paid). */
+export function updateOccasionRequest(item: ApiOccasionRequest): void {
+    cache = {
+        ...cache,
+        items: cache.items.map((r) => (r.id === item.id ? item : r)),
+    };
+}
+
 /** Wipe on sign-out so the next user doesn't see the previous one's requests. */
 export function clearOccasionRequestsCache(): void {
     cache = { items: [], page: 1, hasMore: false, loaded: false };

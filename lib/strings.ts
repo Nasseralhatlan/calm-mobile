@@ -9,7 +9,7 @@ export const STR = {
         bookings: L("الحــجوزات", "Bookings"),
         profile: L("حــسابي", "Profile"),
         home: L("الرئيسية", "Home"),
-        orders: L("طلباتي", "My orders"),
+        orders: L("مناسباتي", "My occasions"),
         account: L("حسابي", "My account"),
     },
     explore: {

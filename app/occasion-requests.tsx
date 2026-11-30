@@ -1,6 +1,7 @@
 import { Stack, useFocusEffect, useRouter, type Href } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
+import { FlatList, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PressableScale } from "@/components/pressable-scale";
@@ -8,7 +9,6 @@ import { SignInPrompt } from "@/components/sign-in-prompt";
 import { Spinner } from "@/components/spinner";
 import { ThemedText } from "@/components/themed-text";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { OCCASION_TYPES } from "@/constants/occasions";
 import { Colors, Spacing, fontFamilyFor } from "@/constants/theme";
 import { useAuthState } from "@/data/auth-state";
 import {
@@ -19,8 +19,12 @@ import { setSelectedOccasionRequest } from "@/data/selected-occasion-request";
 import { useTrackView } from "@/hooks/use-track-view";
 import { AnalyticsEvent } from "@/lib/analytics";
 import { getOccasionRequests, type ApiOccasionRequest } from "@/lib/api";
-import { formatInstantDate, toLocaleDigits } from "@/lib/format";
+import { formatBookingDate, formatInstantDate } from "@/lib/format";
 import { useLocale, useT } from "@/lib/i18n";
+import {
+    OCCASION_STEPS,
+    occasionRequestView,
+} from "@/lib/occasion-request-view";
 
 const PER_PAGE = 20;
 
@@ -133,7 +137,7 @@ export default function OccasionRequestsScreen({
                         { fontFamily: fontFamilyFor("bold", locale) },
                     ]}
                 >
-                    {t({ ar: "طلبات المناسبات", en: "Occasion requests" })}
+                    {t({ ar: "مناسباتي", en: "My occasions" })}
                 </ThemedText>
             </View>
         </View>
@@ -146,10 +150,10 @@ export default function OccasionRequestsScreen({
                 {header}
                 <SignInPrompt
                     emoji="🎉"
-                    title={{ ar: "طلبات المناسبات", en: "Occasion requests" }}
+                    title={{ ar: "مناسباتي", en: "My occasions" }}
                     message={{
-                        ar: "سجّل دخولك لعرض طلبات مناسباتك ومتابعتها.",
-                        en: "Sign in to view and follow your occasion requests.",
+                        ar: "سجّل دخولك لعرض مناسباتك ومتابعتها.",
+                        en: "Sign in to view and follow your occasions.",
                     }}
                 />
             </View>
@@ -178,7 +182,7 @@ export default function OccasionRequestsScreen({
                             { fontFamily: fontFamilyFor("bold", locale) },
                         ]}
                     >
-                        {t({ ar: "لا توجد طلبات بعد", en: "No requests yet" })}
+                        {t({ ar: "ما عندك مناسبات بعد", en: "No occasions yet" })}
                     </ThemedText>
                     <ThemedText
                         style={[
@@ -187,8 +191,8 @@ export default function OccasionRequestsScreen({
                         ]}
                     >
                         {t({
-                            ar: "ابدأ طلب مناسبة جديدة من الصفحة الرئيسية.",
-                            en: "Start a new occasion request from the home page.",
+                            ar: "ابدأ تخطط مناسبتك الجاية من الصفحة الرئيسية.",
+                            en: "Start planning your next occasion from the home page.",
                         })}
                     </ThemedText>
                 </View>
@@ -252,25 +256,14 @@ function RequestCard({
         textAlign: "left" as const,
         writingDirection: isRTL ? ("rtl" as const) : ("ltr" as const),
     };
-
-    // "other" → the guest's own words; otherwise the localized type label.
-    const typeDef = OCCASION_TYPES.find((o) => o.key === item.occasion_type);
-    const title =
-        item.occasion_type === "other"
-            ? item.details?.occasion_type_other?.trim() ||
-              t({ ar: "مناسبة أخرى", en: "Other occasion" })
-            : typeDef
-              ? t({ ar: typeDef.ar, en: typeDef.en })
-              : item.occasion_type;
-
-    const guests = item.details?.guests;
-    const guestsLine =
-        typeof guests === "number" && guests > 0
-            ? `${toLocaleDigits(guests, locale)} ${t({ ar: "ضيف", en: "guests" })}`
-            : null;
-    const dateLine = formatInstantDate(item.created_at, locale);
-    const sub = [guestsLine, dateLine].filter(Boolean).join("  ·  ");
-
+    const v = occasionRequestView(item);
+    const title = typeof v.title === "string" ? v.title : t(v.title);
+    const when = v.eventDate
+        ? formatBookingDate(v.eventDate, locale)
+        : `${t({ ar: "طُلبت", en: "Requested" })} ${formatInstantDate(item.created_at, locale)}`;
+    const sub = [when, v.guestsLabel && `${v.guestsLabel} ${t({ ar: "ضيف", en: "guests" })}`]
+        .filter(Boolean)
+        .join("  ·  ");
     const tone = statusTone(item.status);
 
     return (
@@ -280,43 +273,81 @@ function RequestCard({
             haptic="select"
             style={styles.card}
         >
-            <View style={[styles.cardTop, { flexDirection: "row" }]}>
-                <ThemedText
-                    numberOfLines={1}
-                    style={[
-                        styles.cardTitle,
-                        rtlText,
-                        { fontFamily: fontFamilyFor("bold", locale) },
-                    ]}
-                >
-                    {title}
-                </ThemedText>
-                <View style={[styles.statusChip, { backgroundColor: tone.bg }]}>
+            <View style={styles.cardRow}>
+                <View style={[styles.thumb, { backgroundColor: v.accent + "1A" }]}>
+                    {v.image ? (
+                        <Image source={v.image} style={styles.thumbImage} contentFit="contain" />
+                    ) : (
+                        <ThemedText style={styles.thumbEmoji}>🎉</ThemedText>
+                    )}
+                </View>
+                <View style={styles.cardBody}>
+                    <View style={styles.cardTop}>
+                        <ThemedText
+                            numberOfLines={1}
+                            style={[
+                                styles.cardTitle,
+                                rtlText,
+                                { fontFamily: fontFamilyFor("bold", locale) },
+                            ]}
+                        >
+                            {title}
+                        </ThemedText>
+                        <View style={[styles.statusChip, { backgroundColor: tone.bg }]}>
+                            <ThemedText
+                                numberOfLines={1}
+                                style={[
+                                    styles.statusText,
+                                    { color: tone.fg, fontFamily: fontFamilyFor("bold", locale) },
+                                ]}
+                            >
+                                {item.status_label}
+                            </ThemedText>
+                        </View>
+                    </View>
                     <ThemedText
                         numberOfLines={1}
-                        style={[
-                            styles.statusText,
-                            {
-                                color: tone.fg,
-                                fontFamily: fontFamilyFor("bold", locale),
-                            },
-                        ]}
+                        style={[styles.cardSub, rtlText, { fontFamily: fontFamilyFor("regular", locale) }]}
                     >
-                        {item.status_label}
+                        {sub}
                     </ThemedText>
+                    <View style={styles.metaRow}>
+                        {v.theme ? (
+                            <View style={styles.swatches}>
+                                {v.theme.colors.slice(0, 3).map((c, i) => (
+                                    <View
+                                        key={c + i}
+                                        style={[styles.swatch, i > 0 && styles.swatchOverlap, { backgroundColor: c, zIndex: 3 - i }]}
+                                    />
+                                ))}
+                            </View>
+                        ) : null}
+                        {v.awaitingDeposit && item.payment_status_label ? (
+                            <View style={styles.payPill}>
+                                <ThemedText
+                                    numberOfLines={1}
+                                    style={[styles.payPillText, { fontFamily: fontFamilyFor("bold", locale) }]}
+                                >
+                                    {item.payment_status_label}
+                                </ThemedText>
+                            </View>
+                        ) : null}
+                        {!v.canceled ? (
+                            <View style={styles.progress}>
+                                {OCCASION_STEPS.map((step, i) => (
+                                    <View
+                                        key={step.key}
+                                        style={[
+                                            styles.seg,
+                                            { backgroundColor: i < v.current ? v.accent : "#ECECEC" },
+                                        ]}
+                                    />
+                                ))}
+                            </View>
+                        ) : null}
+                    </View>
                 </View>
             </View>
-            {sub ? (
-                <ThemedText
-                    style={[
-                        styles.cardSub,
-                        rtlText,
-                        { fontFamily: fontFamilyFor("regular", locale) },
-                    ]}
-                >
-                    {sub}
-                </ThemedText>
-            ) : null}
         </PressableScale>
     );
 }
@@ -367,24 +398,38 @@ const styles = StyleSheet.create({
 
     card: {
         backgroundColor: "#FFFFFF",
+        borderRadius: 22,
+        borderCurve: "continuous",
+        padding: Spacing[3],
+        ...Platform.select({
+            ios: {
+                shadowColor: "#7A3A33",
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.08,
+                shadowRadius: 16,
+            },
+            android: { elevation: 3 },
+        }),
+    },
+    cardRow: { flexDirection: "row", alignItems: "center", gap: Spacing[3] },
+    thumb: {
+        width: 76,
+        height: 76,
         borderRadius: 18,
         borderCurve: "continuous",
-        borderWidth: 0.5,
-        borderColor: "#F0F0F0",
-        padding: Spacing[4],
-        gap: Spacing[2],
-        shadowColor: "#000000",
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.05,
-        shadowRadius: 14,
-        elevation: 2,
+        alignItems: "center",
+        justifyContent: "center",
     },
+    thumbImage: { width: 66, height: 66 },
+    thumbEmoji: { fontSize: 30, lineHeight: 36 },
+    cardBody: { flex: 1, gap: 4 },
     cardTop: {
+        flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
         gap: Spacing[2],
     },
-    cardTitle: { flex: 1, fontSize: 15, lineHeight: 20, color: "#000000" },
+    cardTitle: { flex: 1, fontSize: 16, lineHeight: 22, color: "#000000" },
     statusChip: {
         flexShrink: 0,
         paddingHorizontal: Spacing[2] + 2,
@@ -394,6 +439,26 @@ const styles = StyleSheet.create({
     },
     statusText: { fontSize: 11, lineHeight: 15 },
     cardSub: { fontSize: 13, lineHeight: 18, color: Colors.light.textMuted },
+    metaRow: { flexDirection: "row", alignItems: "center", gap: Spacing[3], marginTop: 4 },
+    swatches: { flexDirection: "row" },
+    swatch: {
+        width: 16,
+        height: 16,
+        borderRadius: 8,
+        borderWidth: 1.5,
+        borderColor: "#FFFFFF",
+    },
+    swatchOverlap: { marginStart: -5 },
+    payPill: {
+        flexShrink: 0,
+        paddingHorizontal: Spacing[2],
+        paddingVertical: 2,
+        borderRadius: 999,
+        backgroundColor: "#FEF3C7",
+    },
+    payPillText: { fontSize: 11, lineHeight: 15, color: "#B45309" },
+    progress: { flex: 1, flexDirection: "row", gap: 3 },
+    seg: { flex: 1, height: 4, borderRadius: 2 },
 
     footerSpin: { paddingVertical: Spacing[4], alignItems: "center" },
 });

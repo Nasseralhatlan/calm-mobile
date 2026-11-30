@@ -208,3 +208,16 @@ export function daysBetweenInclusive(start: string, end: string): number {
   const ms = new Date(end).getTime() - new Date(start).getTime();
   return Math.max(1, Math.round(ms / (1000 * 60 * 60 * 24)) + 1);
 }
+
+/** Whole SAR, Latin digits like the rest of the app: "1,200 ر.س" / "1,200 SAR". */
+export function formatSarLocal(sar: number, locale: Locale): string {
+  const num = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(sar);
+  return locale === 'ar' ? `${num} ر.س` : `${num} SAR`;
+}
+
+/** "450 – 1,200 ر.س" / "450 – 1,200 SAR". */
+export function formatSarRange(min: number, max: number, locale: Locale): string {
+  const full = formatSarLocal(max, locale);
+  const lo = formatSarLocal(min, locale).replace(/ (ر\.س|SAR)$/, '');
+  return `${lo} – ${full}`;
+}

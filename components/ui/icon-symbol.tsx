@@ -36,6 +36,9 @@ const MAPPING = {
   calendar: 'event',
   'slider.horizontal.3': 'tune',
   checkmark: 'check',
+  'chevron.down': 'expand-more',
+  plus: 'add',
+  'lock.fill': 'lock',
   clock: 'schedule',
 } as IconMapping;
 
